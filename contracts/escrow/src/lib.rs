@@ -1330,9 +1330,16 @@ mod tests {
             ttl_after_extend >= ttl_after_deposit,
             "extend_escrow_ttl must not decrease TTL"
         );
+        // The bump target is TTL_EXTEND_TO; in the test environment max_ttl is
+        // large enough that the extension reaches TTL_EXTEND_TO exactly.
+        assert!(
+            ttl_after_extend >= TTL_EXTEND_TO,
+            "TTL after extend must be >= TTL_EXTEND_TO ({TTL_EXTEND_TO}), got {ttl_after_extend}"
+        );
+        // Also assert against the threshold (the minimum guaranteed lower bound).
         assert!(
             ttl_after_extend >= TTL_THRESHOLD,
-            "TTL after extend must be >= TTL_THRESHOLD"
+            "TTL after extend must be >= TTL_THRESHOLD ({TTL_THRESHOLD}), got {ttl_after_extend}"
         );
     }
 
