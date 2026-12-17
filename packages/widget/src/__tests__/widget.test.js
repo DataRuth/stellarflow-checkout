@@ -11,6 +11,7 @@
  *   - StellarFlowWidget renders a checkout button into the container
  *   - StellarFlowWidget dispatches stellarflow:error on API failure
  *   - StellarFlowWidget skips rendering when apiUrl is missing
+ *   - StellarFlowWidget.applyStatus() renders a note for the 'overpaid' status
  */
 
 import { init, StellarFlowWidget } from '../widget.js';
@@ -144,6 +145,36 @@ describe('StellarFlowWidget.render()', () => {
 
     expect(errorEvents.length).toBeGreaterThanOrEqual(1);
     expect(errorEvents[0]).toHaveProperty('message');
+  });
+
+  it('applyStatus shows a reconciliation note and tears down for the overpaid status', () => {
+    const el = makeContainer();
+    const widget = new StellarFlowWidget(el, {
+      apiUrl: 'https://store.example.com',
+      fiatAmount: '9.99',
+      asset: 'XLM',
+      label: 'Test',
+    });
+    widget.render();
+    widget.sessionData = { orderId: '42' };
+
+    // Stand-in for the status element renderPaymentUI would create
+    const statusEl = document.createElement('div');
+    statusEl.id = 'sf-status-42';
+    statusEl.className = 'sf-status pending';
+    document.body.appendChild(statusEl);
+
+    // Pretend polling and the expiry countdown are running — applyStatus must stop both
+    widget.pollInterval = setInterval(() => {}, 60000);
+    widget.expiryInterval = setInterval(() => {}, 60000);
+
+    widget.applyStatus('overpaid', '42');
+
+    expect(statusEl.textContent).toContain('Overpayment detected');
+    expect(statusEl.className).toContain('paid');
+    expect(widget.pollInterval).toBeNull();
+    expect(widget.expiryInterval).toBeNull();
+    expect(widget.button.textContent).toBe('✅ Paid');
   });
 
   it('sf-status element has aria-live attribute', () => {

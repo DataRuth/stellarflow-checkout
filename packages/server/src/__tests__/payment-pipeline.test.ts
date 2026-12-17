@@ -419,7 +419,7 @@ describe('Horizon payment pipeline — overpayment', () => {
     jest.clearAllMocks();
   });
 
-  it('flags overpayment: session is marked paid (order safe to fulfil) AND payment.overpaid webhook fires', async () => {
+  it('flags overpayment: session is marked overpaid AND payment.overpaid webhook fires after payment.confirmed', async () => {
     const { session, manager, webhookEvents, listener } = await buildPipeline({
       amount: '100.0000000',
     });
@@ -433,9 +433,10 @@ describe('Horizon payment pipeline — overpayment', () => {
       }),
     }));
 
-    // Session must be 'paid' — the merchant received enough funds to fulfil the order
+    // Session must be 'overpaid' — distinct from 'paid' so polling clients can
+    // distinguish an overpayment; payment.confirmed still fired for fulfilment.
     const updated = await manager.getSession(session.orderId);
-    expect(updated!.status).toBe('paid');
+    expect(updated!.status).toBe('overpaid');
 
     // Exactly 2 webhook events fired: payment.confirmed first, then payment.overpaid
     expect(webhookEvents).toHaveLength(2);

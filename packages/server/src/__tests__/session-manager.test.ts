@@ -3,8 +3,8 @@
  *
  * Unit tests for SessionManager and InMemorySessionStore covering:
  *   - Session creation, retrieval, and listing
- *   - Status transitions (markPaid, markReviewRequired, updateStatus)
- *   - Webhook firing (confirmed, review_required, underpayment)
+ *   - Status transitions (markPaid, markOverpaid, markReviewRequired, updateStatus)
+ *   - Webhook firing (confirmed, overpaid, review_required, underpayment)
  *   - Multiple webhook handlers called in order
  *   - InMemorySessionStore isolation
  */
@@ -262,6 +262,38 @@ describe('SessionManager.markReviewRequired', () => {
     const s = await createSession(manager);
     await manager.markReviewRequired(s.orderId, 'txhash', 'underpaid by 10%', 'underpayment');
     expect((webhooks[0] as { reason: string }).reason).toBe('underpaid by 10%');
+  });
+});
+
+// ─── SessionManager.markOverpaid ─────────────────────────────────────────────
+
+describe('SessionManager.markOverpaid', () => {
+  it('marks session as overpaid on overpayment', async () => {
+    const { manager } = makeManager();
+    const s = await createSession(manager);
+    await manager.markOverpaid(s.orderId, 'txhash123', 'overpayment of 500000000 stroops', 500_000_000n);
+    const updated = await manager.getSession(s.orderId);
+    expect(updated!.status).toBe('overpaid');
+  });
+
+  it('fires payment.confirmed first, then payment.overpaid with the excess', async () => {
+    const { manager, webhooks } = makeManager();
+    const s = await createSession(manager);
+    await manager.markOverpaid(s.orderId, 'txhash123', 'overpayment of 500000000 stroops', 500_000_000n);
+
+    expect(webhooks).toHaveLength(2);
+    expect(webhooks[0].type).toBe('payment.confirmed');
+    expect(webhooks[1].type).toBe('payment.overpaid');
+    const overpaid = webhooks[1] as { txHash: string; reason: string; excessStroops: bigint };
+    expect(overpaid.txHash).toBe('txhash123');
+    expect(overpaid.reason).toBe('overpayment of 500000000 stroops');
+    expect(overpaid.excessStroops).toBe(500_000_000n);
+  });
+
+  it('does not fire webhooks for an unknown orderId', async () => {
+    const { manager, webhooks } = makeManager();
+    await manager.markOverpaid(999n, 'txhash', 'overpayment', 1n);
+    expect(webhooks).toHaveLength(0);
   });
 });
 

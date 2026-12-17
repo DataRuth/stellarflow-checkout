@@ -578,7 +578,16 @@ class StellarFlowWidget {
 
     switch (status) {
       case 'paid':
-        this.setStatus(statusEl, 'paid', '✅ Payment confirmed! Thank you.');
+      case 'overpaid':
+        // An overpayment is still a confirmed payment: same teardown and
+        // success styling, with an extra user-visible reconciliation note.
+        this.setStatus(
+          statusEl,
+          'paid',
+          status === 'overpaid'
+            ? '✅ Payment confirmed. Overpayment detected — merchant will reconcile.'
+            : '✅ Payment confirmed! Thank you.',
+        );
         this.stopPolling();
         this.stopExpiryCountdown();
         if (this.button) { this.button.textContent = '✅ Paid'; this.button.disabled = true; }

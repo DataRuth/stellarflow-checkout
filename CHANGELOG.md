@@ -12,6 +12,49 @@ checklist.
 
 ## [Unreleased]
 
+### 2026-12-17 — fix/overpaid-session-status-61
+
+**Changes:**
+- `packages/server/src/session-manager.ts` `markOverpaid()`: the session status
+  is now set to `'overpaid'` instead of `'paid'`. Webhook ordering is unchanged:
+  `payment.confirmed` still fires first (so webhook consumers keep fulfilling the
+  order), followed by `payment.overpaid` with the structured `excessStroops`.
+  The design-decision comment above the method was rewritten to match.
+- `packages/core/src/types.ts`: verified — `'overpaid'` is already part of the
+  `PaymentStatus` union on main, so no edit was needed there.
+- `packages/widget/src/widget.js` `applyStatus()`: added a `case 'overpaid'`
+  sharing the `'paid'` teardown (stop polling and countdown, mark the trigger
+  button paid, fire `stellarflow:paid`, auto-close) and rendering
+  "✅ Payment confirmed. Overpayment detected — merchant will reconcile."
+- Tests:
+  - `session-manager.test.ts`: new `SessionManager.markOverpaid` block with
+    `'marks session as overpaid on overpayment'` plus webhook-order and
+    unknown-orderId cases.
+  - `payment-processor.test.ts`: new overpayment processing test asserting
+    `status: 'overpaid'` and the confirmed-then-overpaid webhook pair, plus a
+    no-reprocessing case for an already-overpaid session.
+  - `payment-pipeline.test.ts`: the overpayment integration test now asserts
+    `'overpaid'` (previously `'paid'`).
+  - `widget.test.js`: new `applyStatus('overpaid')` test asserting the
+    user-visible note and full paid-style teardown.
+
+**Why:** `markOverpaid()` wrote `'paid'` to the session store, so polling
+`GET /api/checkout/:orderId` returned `'paid'` for both exact payments and
+overpayments and the widget had no `overpaid` case — the excess was only
+visible via the webhook, contradicting the status model in ARCHITECTURE.md.
+
+**Tests:**
+```
+npm run lint       ✅ exit 0
+npm test           ✅ server + widget suites pass (http-webhook-handler suite
+                     fails on main already — its implementation module is not
+                     committed; unrelated)
+```
+
+Closes #61
+
+---
+
 ### 2025-07-14 — fix/deploy-md-stellar-cli-version
 
 **Changes:**
