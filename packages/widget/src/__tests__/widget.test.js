@@ -145,6 +145,48 @@ describe('StellarFlowWidget.render()', () => {
     expect(errorEvents.length).toBeGreaterThanOrEqual(1);
     expect(errorEvents[0]).toHaveProperty('message');
   });
+
+  it('sf-status element has aria-live attribute', () => {
+    // Directly verify the setStatus helper sets aria-live correctly.
+    const el = makeContainer();
+    const widget = new StellarFlowWidget(el, {
+      apiUrl: 'https://store.example.com',
+      fiatAmount: '9.99',
+      asset: 'XLM',
+      label: 'Test',
+    });
+
+    // Create a standalone status element that mirrors renderPaymentUI output
+    const statusEl = document.createElement('div');
+    statusEl.className = 'sf-status pending';
+    statusEl.setAttribute('aria-live', 'polite');
+    statusEl.setAttribute('aria-atomic', 'true');
+    document.body.appendChild(statusEl);
+
+    // Non-error state: aria-live must be "polite"
+    widget.setStatus(statusEl, 'pending', 'Waiting for payment…');
+    expect(statusEl.getAttribute('aria-live')).toBe('polite');
+
+    widget.setStatus(statusEl, 'submitting', 'Submitting…');
+    expect(statusEl.getAttribute('aria-live')).toBe('polite');
+
+    widget.setStatus(statusEl, 'paid', '✅ Payment confirmed!');
+    expect(statusEl.getAttribute('aria-live')).toBe('polite');
+
+    // Terminal error states: aria-live must be "assertive"
+    widget.setStatus(statusEl, 'review_required', '⚠️ Payment issue');
+    expect(statusEl.getAttribute('aria-live')).toBe('assertive');
+
+    widget.setStatus(statusEl, 'underpayment', '⚠️ Underpayment');
+    expect(statusEl.getAttribute('aria-live')).toBe('assertive');
+
+    widget.setStatus(statusEl, 'wrong_asset', '⚠️ Wrong asset');
+    expect(statusEl.getAttribute('aria-live')).toBe('assertive');
+
+    widget.setStatus(statusEl, 'expired', '⏰ Expired');
+    expect(statusEl.getAttribute('aria-live')).toBe('assertive');
+  });
+
 });
 
 // ─── Modal keyboard accessibility ────────────────────────────────────────────
