@@ -1703,4 +1703,149 @@ mod tests {
             "third party refund must fail with NotAuthorized even after timeout"
         );
     }
+
+    // ─── Issue #47: Real per-address auth enforcement tests ───────────────
+
+    /// release() called from a non-merchant address, with per-address auth
+    /// (not mock_all_auths) set only for that non-merchant address, must fail.
+    ///
+    /// What this proves: `record.merchant.require_auth()` specifically requires
+    /// the recorded merchant's signature. Authorising only an impostor address
+    /// via `env.set_auths()` / `env.mock_auths()` is insufficient — the host
+    /// enforces that the *correct* address signed the invocation.
+    ///
+    /// Design note: soroban-sdk's `env.mock_auths(&[MockAuth { ... }])` grants
+    /// auth to exactly the listed (address, contract, fn_name) tuples. Any
+    /// `require_auth()` call for an address NOT in the list is rejected by the
+    /// test host. This is the idiomatic per-address auth test in soroban-sdk.
+    #[test]
+    fn test_release_by_non_merchant_rejected_with_real_auth() {
+        let env = Env::default();
+        // Use mock_all_auths only for setup (deposit + mint)
+        env.mock_all_auths();
+
+        let payer = Address::generate(&env);
+        let merchant = Address::generate(&env);
+        let non_merchant = Address::generate(&env);
+        let admin = Address::generate(&env);
+        let token_addr = create_token(&env, &admin);
+        mint(&env, &token_addr, &admin, &payer, 1_000);
+
+        let contract_id = env.register(EscrowContract, ());
+        let client = EscrowContractClient::new(&env, &contract_id);
+
+        let oid = order_id(&env, 70);
+        client.deposit(&payer, &merchant, &100, &token_addr, &oid, &0);
+
+        // Switch to per-address auth: grant auth only to non_merchant, NOT to merchant.
+        // The contract calls `record.merchant.require_auth()` which is the merchant
+        // address. Since merchant is not in the auth list, the call must be rejected.
+        env.mock_auths(&[MockAuth {
+            address: &non_merchant,
+            invoke: &MockAuthInvoke {
+                contract: &contract_id,
+                fn_name: "release",
+                args: (oid.clone(),).into_val(&env),
+                sub_invokes: &[],
+            },
+        }]);
+
+        let result = client.try_release(&oid);
+        assert!(
+            result.is_err(),
+            "release() with only non-merchant auth must fail — merchant.require_auth() is not satisfied"
+        );
+
+        // Escrow must still be in Held state — no funds moved
+        // (restore mock_all_auths to call get_escrow without auth issues)
+        env.mock_all_auths();
+        let record = client.get_escrow(&oid);
+        assert_eq!(
+            record.status,
+            EscrowStatus::Held,
+            "escrow must remain Held after a failed release attempt"
+        );
+        let token_client = token::Client::new(&env, &token_addr);
+        assert_eq!(
+            token_client.balance(&contract_id),
+            100,
+            "contract balance must be unchanged after failed release"
+        );
+        assert_eq!(
+            token_client.balance(&merchant),
+            0,
+            "merchant must receive nothing after failed release"
+        );
+    }
+
+    /// refund() called with caller=payer before the timeout elapses, with
+    /// per-address auth granted only to payer, must fail with TimeoutNotElapsed.
+    ///
+    /// What this proves: even when the payer's auth is correctly provided via
+    /// per-address `env.mock_auths()`, the time-gate check (`current_ledger <
+    /// unlock_at`) independently rejects an early refund. The two guards —
+    /// auth and time — are orthogonal.
+    ///
+    /// This test is the per-address-auth counterpart to the existing
+    /// `test_payer_refund_before_timeout_fails` (which uses mock_all_auths).
+    #[test]
+    fn test_payer_refund_before_timeout_rejected_with_real_auth() {
+        let env = Env::default();
+        env.mock_all_auths();
+
+        let payer = Address::generate(&env);
+        let merchant = Address::generate(&env);
+        let admin = Address::generate(&env);
+        let token_addr = create_token(&env, &admin);
+        mint(&env, &token_addr, &admin, &payer, 1_000);
+
+        let contract_id = env.register(EscrowContract, ());
+        let client = EscrowContractClient::new(&env, &contract_id);
+
+        let timeout = 1_000_u32;
+        let oid = order_id(&env, 71);
+        // Deposit at ledger 0; timeout expires at ledger 1000.
+        client.deposit(&payer, &merchant, &200, &token_addr, &oid, &timeout);
+
+        // Grant per-address auth to the correct payer address (not mock_all_auths).
+        // This proves the auth check passes — but the time-gate must still reject.
+        env.mock_auths(&[MockAuth {
+            address: &payer,
+            invoke: &MockAuthInvoke {
+                contract: &contract_id,
+                fn_name: "refund",
+                args: (oid.clone(), payer.clone()).into_val(&env),
+                sub_invokes: &[],
+            },
+        }]);
+
+        // Current ledger (0) is before unlock_at (1000): TimeoutNotElapsed expected.
+        let err = client.try_refund(&oid, &payer).unwrap_err().unwrap();
+        assert_eq!(
+            err,
+            EscrowError::TimeoutNotElapsed,
+            "payer refund before timeout must fail with TimeoutNotElapsed even with correct per-address auth"
+        );
+
+        // Advance past the timeout, re-grant auth, and confirm it now succeeds.
+        env.ledger().set_sequence_number(timeout + 1);
+        env.mock_auths(&[MockAuth {
+            address: &payer,
+            invoke: &MockAuthInvoke {
+                contract: &contract_id,
+                fn_name: "refund",
+                args: (oid.clone(), payer.clone()).into_val(&env),
+                sub_invokes: &[],
+            },
+        }]);
+        client.refund(&oid, &payer);
+
+        env.mock_all_auths();
+        let record = client.get_escrow(&oid);
+        assert_eq!(
+            record.status,
+            EscrowStatus::Refunded,
+            "payer refund after timeout with correct per-address auth must succeed"
+        );
+    }
 }
