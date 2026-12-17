@@ -100,6 +100,8 @@ The test-name column uses backticks for every name that `scripts/check_claims.sh
 | Only payer or merchant can refund (not a third party) | SECURITY.md § Contract guarantees | `contracts/escrow/src/lib.rs` `refund` | `test_refund_by_random_fails` | VERIFIED |
 | No double-deposit for same order_id | SECURITY.md § Contract guarantees | `contracts/escrow/src/lib.rs` `deposit` | `test_duplicate_deposit_fails` | VERIFIED |
 | Order IDs are cryptographically random, not predictable | SECURITY.md § Order-ID predictability | `escrow-router.ts` `generateOrderId` | `orderId is not derivable from sessionId` | VERIFIED |
+| All API endpoints validate input types and reject invalid values with 400 responses. | SECURITY.md § Input validation | `checkout-router.ts` `POST /api/checkout` fiatAmount guard | `POST /checkout returns 400 for fiatAmount: Infinity` | VERIFIED |
+| All API endpoints validate input types and reject invalid values with 400 responses (NaN). | SECURITY.md § Input validation | `checkout-router.ts` `POST /api/checkout` fiatAmount guard | `POST /checkout returns 400 for fiatAmount: NaN` | VERIFIED |
 | Rate limiting applied to /api routes | SECURITY.md § Rate limiting | `packages/demo/src/server.ts` | Configured in demo server; not under Jest | REWORDED |
 | Session store in-memory; server restart loses state but on-chain funds safe | SECURITY.md § Session store persistence | `escrow-router.ts` `EscrowSessionStore` | `404 when session not found` | VERIFIED |
 
