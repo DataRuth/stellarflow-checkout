@@ -12,28 +12,29 @@ checklist.
 
 ## [Unreleased]
 
-### 2025-07-14 — fix/ci-coverage-upload-condition
+### 2025-07-14 — fix/deploy-md-stellar-cli-version
 
 **Changes:**
-- `.github/workflows/ci.yml` Upload coverage step: changed condition from
-  `if: matrix.node-version == '22.x'` to `if: always() && matrix.node-version == '22.x'`
-  so coverage artifacts are uploaded even when tests fail, enabling failure diagnosis.
-- Added a comment above the Claims audit check step explaining it has no npm dependency
-  and could be extracted into a separate job in a future workflow refactor.
+- `contracts/escrow/DEPLOY.md` Install stellar-cli block: updated curl example from
+  v28.1.0 to v30.0.1, matching the version used for the 2026-11-23 testnet proof run
+  documented in README.md.
+- Added a note below the install block: "Note: CI uses v28.1.0 for reproducibility;
+  v30.0.1 was used for the 2026-11-23 testnet demo run. Either version can build and
+  deploy the contract."
 
-**Why:** GitHub Actions implicitly appends `&& success()` to conditions that do not
-include a status function. The previous condition caused coverage to be silently skipped
-on test failure, making it impossible to inspect which lines were hit when diagnosing
-a failure.
+**Why:** README.md clearly documents that v30.0.1 was used for the proven testnet run,
+but DEPLOY.md still pointed developers to v28.1.0, which is misleading for anyone
+following the guide to reproduce that run.
 
 **Tests:**
 ```
 npm run lint       ✅ exit 0
 npm run typecheck  ✅ exit 0
 npm test           ✅ all passed (no code changes)
+bash scripts/check_claims.sh  ✅ passed
 ```
 
-Closes #52
+Closes #40
 
 ---
 
