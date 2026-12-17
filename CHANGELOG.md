@@ -12,6 +12,26 @@ checklist.
 
 ## [Unreleased]
 
+### 2025-07-14 — fix/get-checkout-expiry-transition
+
+**Changes:**
+- `packages/server/src/checkout-router.ts` GET `/api/checkout/:orderId`: added an expiry check before `res.json()` — if `session.status === 'submitting' && Date.now() > session.expiresAt`, call `sessionManager.updateStatus(orderIdBig, 'expired')` and return `status: 'expired'`. The session variable changed from `const` to `let` to allow the reassignment.
+- Added a comment noting the status may change as a side effect of the GET call.
+- `packages/server/src/__tests__/checkout-router.test.ts`: new test `GET /:orderId transitions submitting→expired after expiresAt`.
+- `docs/claims-audit.md`: new VERIFIED row for the new behaviour.
+
+**Why:** A customer who submits via the in-browser wallet path and whose transaction is never confirmed on-chain would see `status: submitting` forever, even after the quote window closed. This GET-time check provides a definitive terminal state without requiring a background job. Closes #37.
+
+**Tests:**
+```
+npm run lint      ✅
+npm run typecheck ✅
+npm test          ✅
+bash scripts/check_claims.sh ✅
+```
+
+---
+
 ### 2026-11-23 — docs/node-version-fix
 
 **Changes:**
