@@ -12,6 +12,47 @@ checklist.
 
 ## [Unreleased]
 
+### 2026-12-17 — fix/escrow-503-unconfigured-62
+
+**Changes:**
+- `packages/server/src/__tests__/escrow-router.test.ts`: added
+  `describe('escrow router — 503 when not configured', ...)` with one test per
+  escrow endpoint (`POST /escrow`, `POST /escrow/:id/submit`,
+  `POST /escrow/:id/release`, `POST /escrow/:id/release/submit`,
+  `POST /escrow/:id/refund`, `GET /escrow/:id`). Each creates the router with
+  `contractId` omitted (as `makeUnconfiguredApp()` already does) and asserts
+  HTTP 503 plus an error body that names escrow, "not configured", and
+  `ESCROW_CONTRACT_ID`. No production code changed — the `notConfigured()`
+  guard already covers every endpoint; the gap was test and audit coverage only.
+- `packages/server/src/http-webhook-handler.ts`: restored the missing module
+  (its test file and the `src/index.ts` export existed, so `npm run typecheck`
+  and `npm test` failed on main). Reimplements `createHttpWebhookHandler()`
+  and `computeSignature()` per the existing test contract: HMAC-SHA256
+  signature header over the exact body bytes, BigInt-as-string serialisation,
+  AbortController timeout, and swallowed delivery errors logged to stderr.
+- `docs/claims-audit.md`: added a VERIFIED row for the
+  "all escrow endpoints return 503 when not configured" claim, naming all six
+  new test titles.
+
+**Why:** The guard existed but no dedicated suite pinned the behaviour
+endpoint-by-endpoint, and no VERIFIED audit row backed it. The body assertion is
+written against the actual message ("Escrow checkout is not configured. Set
+ESCROW_CONTRACT_ID and SOROBAN_RPC_URL.") rather than the contiguous literal
+"escrow not configured", which never occurs in the response.
+
+**Tests:**
+```
+npm run lint                   ✅ exit 0
+npm run typecheck              ✅ exit 0
+npm test                       ✅ includes the six new 503 tests and the
+                               restored http-webhook-handler suite
+bash scripts/check_claims.sh   ✅ all rows OK
+```
+
+Closes #62
+
+---
+
 ### 2026-12-17 — fix/widget-open-idempotency-50
 
 **Changes:**

@@ -1229,6 +1229,73 @@ describe('GET /api/escrow/:orderId', () => {
   });
 });
 
+// ─── escrow router — 503 when not configured ─────────────────────────────────
+
+// Dedicated suite for the ESCROW_CONTRACT_ID-unset guard. Every escrow
+// endpoint must fail closed with 503 and a "not configured" body naming the
+// missing env var, before any request body validation runs.
+describe('escrow router — 503 when not configured', () => {
+  it('POST /escrow returns 503 when not configured', async () => {
+    const res = await request(makeUnconfiguredApp()).post('/api/escrow').send({
+      payerAddress: PAYER, merchantAddress: MERCHANT, tokenContractId: TOKEN_ID, amount: AMOUNT,
+    });
+    expect(res.status).toBe(503);
+    expect(res.body.error).toMatch(/escrow/i);
+    expect(res.body.error).toMatch(/not configured/i);
+    expect(res.body.error).toMatch(/ESCROW_CONTRACT_ID/);
+  });
+
+  it('POST /escrow/:id/submit returns 503 when not configured', async () => {
+    const res = await request(makeUnconfiguredApp())
+      .post('/api/escrow/deadbeef/submit')
+      .send({ signedDepositXdr: 'XDR' });
+    expect(res.status).toBe(503);
+    expect(res.body.error).toMatch(/escrow/i);
+    expect(res.body.error).toMatch(/not configured/i);
+    expect(res.body.error).toMatch(/ESCROW_CONTRACT_ID/);
+  });
+
+  it('POST /escrow/:id/release returns 503 when not configured', async () => {
+    const res = await request(makeUnconfiguredApp())
+      .post('/api/escrow/deadbeef/release')
+      .set('Authorization', `Bearer ${RELEASE_API_KEY}`)
+      .send({ merchantAddress: MERCHANT });
+    expect(res.status).toBe(503);
+    expect(res.body.error).toMatch(/escrow/i);
+    expect(res.body.error).toMatch(/not configured/i);
+    expect(res.body.error).toMatch(/ESCROW_CONTRACT_ID/);
+  });
+
+  it('POST /escrow/:id/release/submit returns 503 when not configured', async () => {
+    const res = await request(makeUnconfiguredApp())
+      .post('/api/escrow/deadbeef/release/submit')
+      .set('Authorization', `Bearer ${RELEASE_API_KEY}`)
+      .send({ signedReleaseXdr: 'XDR' });
+    expect(res.status).toBe(503);
+    expect(res.body.error).toMatch(/escrow/i);
+    expect(res.body.error).toMatch(/not configured/i);
+    expect(res.body.error).toMatch(/ESCROW_CONTRACT_ID/);
+  });
+
+  it('POST /escrow/:id/refund returns 503 when not configured', async () => {
+    const res = await request(makeUnconfiguredApp())
+      .post('/api/escrow/deadbeef/refund')
+      .send({ callerAddress: MERCHANT });
+    expect(res.status).toBe(503);
+    expect(res.body.error).toMatch(/escrow/i);
+    expect(res.body.error).toMatch(/not configured/i);
+    expect(res.body.error).toMatch(/ESCROW_CONTRACT_ID/);
+  });
+
+  it('GET /escrow/:id returns 503 when not configured', async () => {
+    const res = await request(makeUnconfiguredApp()).get('/api/escrow/deadbeef');
+    expect(res.status).toBe(503);
+    expect(res.body.error).toMatch(/escrow/i);
+    expect(res.body.error).toMatch(/not configured/i);
+    expect(res.body.error).toMatch(/ESCROW_CONTRACT_ID/);
+  });
+});
+
 // ─── Error mapping ────────────────────────────────────────────────────────────
 
 describe('Error mapping', () => {
