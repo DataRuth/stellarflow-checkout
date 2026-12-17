@@ -12,6 +12,32 @@ checklist.
 
 ## [Unreleased]
 
+### 2025-01-27 — docs/escrow-api-reference
+
+**Changes:**
+- `README.md`: added `## Soroban escrow API` section documenting all seven escrow
+  endpoints (`POST /api/escrow`, `POST /api/escrow/:orderId/submit`,
+  `POST /api/escrow/:orderId/release`, `POST /api/escrow/:orderId/release/submit`,
+  `POST /api/escrow/:orderId/refund`, `POST /api/escrow/:orderId/refund/submit`,
+  `GET /api/escrow/:orderId`) with request/response shapes, authentication
+  requirements, error HTTP status codes, and a full deposit → release curl example.
+
+**Why:** Developers integrating the escrow flow had to read the source
+(`escrow-router.ts`) to discover request/response shapes and error codes. The
+new section gives them a reference equivalent to the existing classic checkout
+API docs without requiring source code access.
+
+**Tests:**
+```
+npm run lint       ✅ exit 0
+npm run typecheck  ✅ exit 0
+npm test           ✅ all passed
+```
+
+**Limits:** Docs-only change. No code, contract, or workflow altered.
+
+---
+
 ### 2026-11-23 — docs/node-version-fix
 
 **Changes:**
