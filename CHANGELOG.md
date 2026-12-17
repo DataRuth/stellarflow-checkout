@@ -12,6 +12,37 @@ checklist.
 
 ## [Unreleased]
 
+### 2026-12-17 — fix/timeout-ledgers-type-coercion-56
+
+**Changes:**
+- `packages/server/src/__tests__/escrow-router.test.ts`: added two tests next
+  to the existing range test for `POST /api/escrow`:
+  `POST /escrow returns 400 when timeoutLedgers is a boolean (true)` and
+  `POST /escrow returns 400 when timeoutLedgers is a string "518400"`. Both
+  assert HTTP 400 and a `timeoutLedgers` validation error.
+- `docs/claims-audit.md`: widened the existing timeoutLedgers VERIFIED row to
+  name the two new tests alongside the range test, and narrowed the claim
+  wording to "integer `number` (booleans and numeric strings rejected)".
+
+**Why:** The router guard
+(`typeof timeoutLedgers !== 'number' || !Number.isInteger(timeoutLedgers)`)
+already rejects booleans and strings, but only numeric boundary values were
+tested. A JSON client can legally send `true` or `"518400"`; the tests now pin
+that neither is coerced into a valid timeout. No production code changed — the
+guard handled both cases on the first run.
+
+**Tests:**
+```
+npm run lint                   ✅ exit 0
+npm run typecheck              ✅ exit 0
+npm test                       ✅ escrow-router suite green, incl. both new tests
+bash scripts/check_claims.sh   ✅ all rows OK
+```
+
+Closes #56
+
+---
+
 ### 2026-12-17 — fix/escrow-503-unconfigured-62
 
 **Changes:**
