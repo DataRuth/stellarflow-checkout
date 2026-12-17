@@ -12,6 +12,31 @@ checklist.
 
 ## [Unreleased]
 
+### 2025-07-14 — fix/ci-coverage-upload-condition
+
+**Changes:**
+- `.github/workflows/ci.yml` Upload coverage step: changed condition from
+  `if: matrix.node-version == '22.x'` to `if: always() && matrix.node-version == '22.x'`
+  so coverage artifacts are uploaded even when tests fail, enabling failure diagnosis.
+- Added a comment above the Claims audit check step explaining it has no npm dependency
+  and could be extracted into a separate job in a future workflow refactor.
+
+**Why:** GitHub Actions implicitly appends `&& success()` to conditions that do not
+include a status function. The previous condition caused coverage to be silently skipped
+on test failure, making it impossible to inspect which lines were hit when diagnosing
+a failure.
+
+**Tests:**
+```
+npm run lint       ✅ exit 0
+npm run typecheck  ✅ exit 0
+npm test           ✅ all passed (no code changes)
+```
+
+Closes #52
+
+---
+
 ### 2025-07-14 — fix/escrow-extend-ttl-assert
 
 **Changes:**
