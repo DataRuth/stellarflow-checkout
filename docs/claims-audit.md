@@ -57,7 +57,7 @@ The test-name column uses backticks for every name that `scripts/check_claims.sh
 | Invalid status shape (unknown tag) throws SIMULATION_FAILED | README.md § Known limitations #8 | `escrow-session.ts` `_decodeEscrowRecord` | `throws SIMULATION_FAILED with offending value for unknown tag ["Pending"]` | VERIFIED |
 | scValToNative shape contract pinned by SDK sanity suite | README.md § Known limitations #8 | `escrow-status-decoding.test.ts` sanity suite | `scvVec([scvSymbol("Held")]) → ["Held"] (single-element string array)` | VERIFIED |
 | EscrowClient.getEscrow full decode path returns correct record | README.md § Known limitations #8 | `escrow-session.ts` / `EscrowClient.getEscrow` | `getEscrow returns correct EscrowRecord for a Held escrow from real ScVal` | VERIFIED |
-| 35 Rust contract tests (as of 2026-11-22) | README.md § Soroban escrow honest status | `contracts/escrow/src/lib.rs` | Count verified by running `cargo test --locked` on 2026-11-22; command and date in README | REWORDED |
+| Rust contract test count as of the last verification run | README.md § Soroban escrow honest status | `contracts/escrow/src/lib.rs` | Count verified by running `cargo test --locked` on 2026-12-17 (37 tests, 0 failures); command and date in README | REWORDED |
 | Contract CI runs fmt, clippy, test, WASM build | README.md § Soroban escrow honest status | `.github/workflows/contracts.yml` | CI workflow file verified by reading `.github/workflows/contracts.yml` | REWORDED |
 | GET /:orderId transitions submitting→expired when past expiresAt | README.md § Session lifecycle | `checkout-router.ts` GET /checkout/:orderId | `GET /:orderId transitions submitting→expired after expiresAt` | VERIFIED |
 

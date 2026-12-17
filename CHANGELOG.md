@@ -12,6 +12,58 @@ checklist.
 
 ## [Unreleased]
 
+### 2026-12-17 — fix/ed25519-dalek-pin-60
+
+**Changes:**
+- `contracts/escrow/Cargo.toml` `[dependencies]`: added the explicit
+  upper-bound pin CONTRIBUTING.md § "Pin dependencies with known
+  version-range problems" asks for:
+  ```toml
+  # Explicit upper bound: soroban-env-host's >=2.0.0 constraint can resolve to
+  # ed25519-dalek 3.x which has a breaking API. Pin to <3 until upstream fixes it.
+  # Remove once soroban-env-host publishes a version that requires >=3 explicitly.
+  ed25519-dalek = "=2.2.0"
+  ```
+  `2.2.0` is the version the committed `contracts/escrow/Cargo.lock` already
+  resolves to. The previous comment claimed the transitive `^2.0.0`
+  constraint could never reach 3.x, which contradicts CONTRIBUTING.md's
+  warning about the historically loose `>=2.0.0` constraint; the pin makes
+  the bound explicit instead of relying on that reasoning.
+- `contracts/escrow/Cargo.lock`: only the `stellarflow-escrow` package's
+  dependency list gained the `ed25519-dalek` edge that a direct dependency
+  requires. No resolved version changed anywhere — ed25519-dalek stays at
+  2.2.0 and `cargo test --locked` passes against the updated lock.
+
+- `contracts/escrow/src/lib.rs` (tests only): fixed
+  `test_extend_escrow_ttl_increases_ttl`, which failed on main. Its assertion
+  demanded `TTL >= TTL_EXTEND_TO` (12,614,400), but the contract's
+  `bump_ttl()` clamps to `env.storage().max_ttl()` and `extend_ttl()` can only
+  set `live_until` to `max_ttl - 1`, so the reachable ceiling in the test Env
+  is `min(TTL_EXTEND_TO, max_ttl - 1)` = 6,311,999. The assertion now compares
+  against that computed ceiling, matching the documented "clamped by max_ttl"
+  behaviour. Contract logic is unchanged; all 37 tests pass.
+- `README.md` / `docs/claims-audit.md`: refreshed the as-of test-count note
+  (37 Rust contract tests, 451 TypeScript tests across 21 suites, verified
+  2026-12-17).
+
+**Why:** The lockfile gives reproducibility today, but a future
+`cargo update` or any lockfile-ignoring environment could otherwise resolve
+ed25519-dalek to the 3.x series, which has a breaking API change, and fail
+the build in a hard-to-diagnose way.
+
+**Tests:**
+```
+cargo test --locked   (contracts/escrow) ✅ 37 passed, 0 failed
+npm run test:contracts (repo root)       ✅ same suite via the root script
+bash scripts/check_claims.sh             ✅ all rows OK
+npm run lint && npm run typecheck        ✅ exit 0 (TS side unaffected)
+npm test                                 ✅ 451 tests across 21 suites
+```
+
+Closes #60
+
+---
+
 ### 2026-12-17 — fix/timeout-ledgers-type-coercion-56
 
 **Changes:**
