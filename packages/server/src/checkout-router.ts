@@ -86,7 +86,7 @@ export function createCheckoutRouter(opts: CheckoutRouterOptions): Router {
         label?: unknown;
       };
 
-      if (typeof fiatAmount !== 'number' || fiatAmount <= 0) {
+      if (typeof fiatAmount !== 'number' || !isFinite(fiatAmount) || fiatAmount <= 0) {
         res.status(400).json({ error: 'fiatAmount must be a positive number' });
         return;
       }
