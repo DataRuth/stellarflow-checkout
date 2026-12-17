@@ -33,7 +33,7 @@ The test-name column uses backticks for every name that `scripts/check_claims.sh
 | MAX_TIMEOUT_LEDGERS same value in Rust and TypeScript | README.md § Timeout bounds | `escrow-router.ts`, `contracts/escrow/src/lib.rs` | `Rust lib.rs MAX_TIMEOUT_LEDGERS matches the TypeScript constant in escrow-router.ts` | VERIFIED |
 | Rate limiting: 60 req/min per IP on /api routes | README.md § Security model and limitations | `packages/demo/src/server.ts` | Configured in demo server; not under Jest. Claim says "as configured in `packages/demo/src/server.ts`" | REWORDED |
 | CORS: defaults to same-origin (false) unless CORS_ORIGIN set | README.md § Security model and limitations | `packages/demo/src/server.ts` | Configured in demo server; not under Jest. Claim is accurate but untested automatically | REWORDED |
-| /api/sessions requires Bearer key when SESSIONS_API_KEY set | README.md § Security model and limitations | `checkout-router.ts` | Guard exists in code; jest tests do not explicitly test key-on/key-off for sessions route | REWORDED |
+| /api/sessions requires Bearer key when SESSIONS_API_KEY set | README.md § Security model and limitations | `checkout-router.ts` | `returns 401 when sessionsApiKey is set and no Authorization header is provided` | VERIFIED |
 | CoinGecko price source with 3-min TTL (DEFAULT_QUOTE_TTL_MS) | README.md § Security model and limitations | `packages/core/src/price-quote.ts` | `returns 500 when the price source fails` | VERIFIED |
 | Testnet is default in all examples | README.md § Switching to mainnet | `packages/demo/.env.example` | `creates a session and returns orderId, quote, and SEP-0007 URI` | VERIFIED |
 | Payment deduplicated by txHash | README.md § How it works | `PaymentProcessor` / `IdempotencyStore` | `returns matched:false for a duplicate txHash` | VERIFIED |
@@ -58,6 +58,7 @@ The test-name column uses backticks for every name that `scripts/check_claims.sh
 | EscrowClient.getEscrow full decode path returns correct record | README.md § Known limitations #8 | `escrow-session.ts` / `EscrowClient.getEscrow` | `getEscrow returns correct EscrowRecord for a Held escrow from real ScVal` | VERIFIED |
 | 35 Rust contract tests (as of 2026-11-22) | README.md § Soroban escrow honest status | `contracts/escrow/src/lib.rs` | Count verified by running `cargo test --locked` on 2026-11-22; command and date in README | REWORDED |
 | Contract CI runs fmt, clippy, test, WASM build | README.md § Soroban escrow honest status | `.github/workflows/contracts.yml` | CI workflow file verified by reading `.github/workflows/contracts.yml` | REWORDED |
+| GET /:orderId transitions submitting→expired when past expiresAt | README.md § Session lifecycle | `checkout-router.ts` GET /checkout/:orderId | `GET /:orderId transitions submitting→expired after expiresAt` | VERIFIED |
 
 ---
 
@@ -99,6 +100,8 @@ The test-name column uses backticks for every name that `scripts/check_claims.sh
 | Only payer or merchant can refund (not a third party) | SECURITY.md § Contract guarantees | `contracts/escrow/src/lib.rs` `refund` | `test_refund_by_random_fails` | VERIFIED |
 | No double-deposit for same order_id | SECURITY.md § Contract guarantees | `contracts/escrow/src/lib.rs` `deposit` | `test_duplicate_deposit_fails` | VERIFIED |
 | Order IDs are cryptographically random, not predictable | SECURITY.md § Order-ID predictability | `escrow-router.ts` `generateOrderId` | `orderId is not derivable from sessionId` | VERIFIED |
+| All API endpoints validate input types and reject invalid values with 400 responses. | SECURITY.md § Input validation | `checkout-router.ts` `POST /api/checkout` fiatAmount guard | `POST /checkout returns 400 for fiatAmount: Infinity` | VERIFIED |
+| All API endpoints validate input types and reject invalid values with 400 responses (NaN). | SECURITY.md § Input validation | `checkout-router.ts` `POST /api/checkout` fiatAmount guard | `POST /checkout returns 400 for fiatAmount: NaN` | VERIFIED |
 | Rate limiting applied to /api routes | SECURITY.md § Rate limiting | `packages/demo/src/server.ts` | Configured in demo server; not under Jest | REWORDED |
 | Session store in-memory; server restart loses state but on-chain funds safe | SECURITY.md § Session store persistence | `escrow-router.ts` `EscrowSessionStore` | `404 when session not found` | VERIFIED |
 
@@ -151,9 +154,7 @@ The test-name column uses backticks for every name that `scripts/check_claims.sh
 
 1. **Rate limiting and CORS** are configured in the demo server (`packages/demo/src/server.ts`) which is not under Jest. The claims in README.md and SECURITY.md say "as configured in `packages/demo/src/server.ts`" rather than asserting a testable guarantee, and note that production deployments may differ.
 
-2. **`/api/sessions` SESSIONS_API_KEY guard** — the guard exists in `checkout-router.ts` and is straightforward code, but the Jest tests for the checkout router do not exercise key-on/key-off for the sessions route directly. The README wording says "when `SESSIONS_API_KEY` is set" which is accurate. Status REWORDED to remove any implied stronger assertion.
-
-3. **"Unaudited"** — this is a negative structural claim (no audit has been performed). There is no automated test for the absence of an audit.
+2. **"Unaudited"** — this is a negative structural claim (no audit has been performed). There is no automated test for the absence of an audit.
 
 ---
 
@@ -176,4 +177,4 @@ one-time on-chain event. `scripts/check_claims.sh` does not parse this section
 
 ---
 
-*Last updated: 2026-11-23. Run `scripts/check_claims.sh` to verify all backtick-quoted test names still exist.*
+*Last updated: 2025-07-14. Run `scripts/check_claims.sh` to verify all backtick-quoted test names still exist.*

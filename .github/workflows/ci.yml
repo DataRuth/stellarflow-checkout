@@ -39,12 +39,15 @@ jobs:
       - name: Test
         run: npm run test:coverage
 
+      # Claims audit: verifies every backtick-quoted test name in docs/claims-audit.md
+      # exists in the test files. This step has no npm dependency and could be
+      # extracted into a separate job in a future workflow refactor.
       - name: Claims audit check
         run: bash scripts/check_claims.sh
 
       - name: Upload coverage
         uses: actions/upload-artifact@v4
-        if: matrix.node-version == '22.x'
+        if: always() && matrix.node-version == '22.x'
         with:
           name: coverage
           path: coverage/

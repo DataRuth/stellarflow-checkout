@@ -39,6 +39,60 @@ This document records the key architectural decisions made during the v1 build. 
 
 ---
 
+### 2b. ReflectorPriceSource (v0.3)
+
+**Decision:** Implement `ReflectorPriceSource` as a second `PriceSource` via the
+existing interface, without removing `CoinGeckoPriceSource`.
+
+**What Reflector is:**
+Reflector is a decentralised on-chain oracle maintained by trusted Stellar
+ecosystem organisations. Node operators aggregate prices from external sources,
+sign update transactions under multisig consensus, and write immutable price
+records to a Soroban contract. Prices update every 5 minutes (resolution = 300 s).
+
+**Contract interface used:**
+`ReflectorPulse` contracts expose a read-only `lastprice(asset)` method that
+returns `Option<PriceData>` where `PriceData = { price: i128, timestamp: u64 }`.
+All prices are denominated in a base asset (USD for most public contracts) and
+encoded as integers: `usdPrice = price / 10^decimals()`.
+
+The `Asset` enum is encoded as a Soroban vec variant:
+- `Asset::Other(Symbol)` → `scvVec([scvSymbol("Other"), scvSymbol("XLM")])`
+- `Asset::Stellar(Address)` → for on-chain Soroban token contracts
+
+**Implementation:** `packages/core/src/reflector-price-source.ts`.
+Uses `rpc.Server.simulateTransaction` for free read-only contract simulation.
+Never submits a signed transaction; no private key is required.
+
+**USDC short-circuit:** Same as `CoinGeckoPriceSource` — USDC always returns
+$1.00 without an RPC call.
+
+**Stale-price guard:** Rejects any price whose timestamp is older than
+`maxPriceAgeMs` (default: 10 minutes) so stale oracle data is never silently
+used if the oracle stops updating.
+
+**Known contract addresses:**
+- Mainnet (ReflectorPulse, USD-quoted, free): `CAFJZQWSED6YAWZU3GWRTOCNPPCGBN32L7QV43XX5LZLFTK6JLN34DLN`
+- Testnet: No stable long-lived deployment maintained; use mainnet address in
+  local testing or deploy a copy from the open-source reflector-contract repo.
+
+**No new dependencies:** Uses `@stellar/stellar-sdk` (already a workspace
+dependency). No additional npm packages required.
+
+**Usage:**
+```typescript
+import { ReflectorPriceSource, QuoteService } from '@stellarflow/core';
+
+const source = new ReflectorPriceSource({
+  rpcUrl: 'https://soroban-testnet.stellar.org',
+  contractId: 'CAFJZQWSED6YAWZU3GWRTOCNPPCGBN32L7QV43XX5LZLFTK6JLN34DLN',
+  network: 'testnet',
+});
+const quoteService = new QuoteService(source);
+```
+
+---
+
 ### 3. Manual review flow: Webhooks
 
 **Decision:** Webhook callbacks via `SessionManager.onWebhook(handler)`.

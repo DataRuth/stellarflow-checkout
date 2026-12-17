@@ -21,12 +21,14 @@ testnet (for development) or mainnet (for production).
 
 ```bash
 # macOS/Linux — download the pre-built binary (fastest)
-curl -L https://github.com/stellar/stellar-cli/releases/download/v28.1.0/stellar-cli-28.1.0-x86_64-unknown-linux-gnu.tar.gz \
+curl -L https://github.com/stellar/stellar-cli/releases/download/v30.0.1/stellar-cli-30.0.1-x86_64-unknown-linux-gnu.tar.gz \
   -o stellar-cli.tar.gz
 tar xzf stellar-cli.tar.gz
 sudo mv stellar /usr/local/bin/stellar
-stellar --version  # stellar 28.1.0
+stellar --version  # stellar 30.0.1
 ```
+
+Note: CI uses v28.1.0 for reproducibility; v30.0.1 was used for the 2026-11-23 testnet demo run. Either version can build and deploy the contract.
 
 ---
 
