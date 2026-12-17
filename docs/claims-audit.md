@@ -33,7 +33,7 @@ The test-name column uses backticks for every name that `scripts/check_claims.sh
 | MAX_TIMEOUT_LEDGERS same value in Rust and TypeScript | README.md § Timeout bounds | `escrow-router.ts`, `contracts/escrow/src/lib.rs` | `Rust lib.rs MAX_TIMEOUT_LEDGERS matches the TypeScript constant in escrow-router.ts` | VERIFIED |
 | Rate limiting: 60 req/min per IP on /api routes | README.md § Security model and limitations | `packages/demo/src/server.ts` | Configured in demo server; not under Jest. Claim says "as configured in `packages/demo/src/server.ts`" | REWORDED |
 | CORS: defaults to same-origin (false) unless CORS_ORIGIN set | README.md § Security model and limitations | `packages/demo/src/server.ts` | Configured in demo server; not under Jest. Claim is accurate but untested automatically | REWORDED |
-| /api/sessions requires Bearer key when SESSIONS_API_KEY set | README.md § Security model and limitations | `checkout-router.ts` | Guard exists in code; jest tests do not explicitly test key-on/key-off for sessions route | REWORDED |
+| /api/sessions requires Bearer key when SESSIONS_API_KEY set | README.md § Security model and limitations | `checkout-router.ts` | `returns 401 when sessionsApiKey is set and no Authorization header is provided` | VERIFIED |
 | CoinGecko price source with 3-min TTL (DEFAULT_QUOTE_TTL_MS) | README.md § Security model and limitations | `packages/core/src/price-quote.ts` | `returns 500 when the price source fails` | VERIFIED |
 | Testnet is default in all examples | README.md § Switching to mainnet | `packages/demo/.env.example` | `creates a session and returns orderId, quote, and SEP-0007 URI` | VERIFIED |
 | Payment deduplicated by txHash | README.md § How it works | `PaymentProcessor` / `IdempotencyStore` | `returns matched:false for a duplicate txHash` | VERIFIED |
@@ -152,9 +152,7 @@ The test-name column uses backticks for every name that `scripts/check_claims.sh
 
 1. **Rate limiting and CORS** are configured in the demo server (`packages/demo/src/server.ts`) which is not under Jest. The claims in README.md and SECURITY.md say "as configured in `packages/demo/src/server.ts`" rather than asserting a testable guarantee, and note that production deployments may differ.
 
-2. **`/api/sessions` SESSIONS_API_KEY guard** — the guard exists in `checkout-router.ts` and is straightforward code, but the Jest tests for the checkout router do not exercise key-on/key-off for the sessions route directly. The README wording says "when `SESSIONS_API_KEY` is set" which is accurate. Status REWORDED to remove any implied stronger assertion.
-
-3. **"Unaudited"** — this is a negative structural claim (no audit has been performed). There is no automated test for the absence of an audit.
+2. **"Unaudited"** — this is a negative structural claim (no audit has been performed). There is no automated test for the absence of an audit.
 
 ---
 
@@ -177,4 +175,4 @@ one-time on-chain event. `scripts/check_claims.sh` does not parse this section
 
 ---
 
-*Last updated: 2026-11-23. Run `scripts/check_claims.sh` to verify all backtick-quoted test names still exist.*
+*Last updated: 2025-07-14. Run `scripts/check_claims.sh` to verify all backtick-quoted test names still exist.*
