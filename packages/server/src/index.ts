@@ -9,3 +9,4 @@ export * from './tx-builder';
 export * from './escrow-session';
 export * from './escrow-router';
 export * from './sqlite-store';
+export * from './http-webhook-handler';
