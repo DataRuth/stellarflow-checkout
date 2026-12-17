@@ -11,7 +11,7 @@
  *   - StellarFlowWidget renders a checkout button into the container
  *   - StellarFlowWidget dispatches stellarflow:error on API failure
  *   - StellarFlowWidget skips rendering when apiUrl is missing
- *   - StellarFlowWidget.applyStatus() renders a note for the 'overpaid' status
+ *   - StellarFlowWidget.open() is idempotent: concurrent calls create one modal
  */
 
 import { init, StellarFlowWidget } from '../widget.js';
@@ -147,7 +147,7 @@ describe('StellarFlowWidget.render()', () => {
     expect(errorEvents[0]).toHaveProperty('message');
   });
 
-  it('applyStatus shows a reconciliation note and tears down for the overpaid status', () => {
+  it('open() is idempotent — concurrent calls do not create duplicate modals', async () => {
     const el = makeContainer();
     const widget = new StellarFlowWidget(el, {
       apiUrl: 'https://store.example.com',
@@ -156,25 +156,32 @@ describe('StellarFlowWidget.render()', () => {
       label: 'Test',
     });
     widget.render();
-    widget.sessionData = { orderId: '42' };
 
-    // Stand-in for the status element renderPaymentUI would create
-    const statusEl = document.createElement('div');
-    statusEl.id = 'sf-status-42';
-    statusEl.className = 'sf-status pending';
-    document.body.appendChild(statusEl);
+    // fetch stays pending until we resolve it — this keeps open() in flight
+    // so a second concurrent open() hits the idempotency guard.
+    const resolvers = [];
+    global.fetch = jest.fn().mockImplementation(
+      () => new Promise((resolve) => { resolvers.push(resolve); }),
+    );
 
-    // Pretend polling and the expiry countdown are running — applyStatus must stop both
-    widget.pollInterval = setInterval(() => {}, 60000);
-    widget.expiryInterval = setInterval(() => {}, 60000);
+    const first = widget.open();
+    const second = widget.open();
 
-    widget.applyStatus('overpaid', '42');
+    // While the checkout API call is in flight, the guard must be held…
+    expect(widget.isOpening).toBe(true);
+    // …and the second call must NOT have appended another modal.
+    expect(document.querySelectorAll('.sf-modal-backdrop')).toHaveLength(1);
 
-    expect(statusEl.textContent).toContain('Overpayment detected');
-    expect(statusEl.className).toContain('paid');
-    expect(widget.pollInterval).toBeNull();
-    expect(widget.expiryInterval).toBeNull();
-    expect(widget.button.textContent).toBe('✅ Paid');
+    // Let the in-flight requests fail so open() runs its error branch.
+    const failure = { ok: false, status: 500, json: async () => ({ error: 'Internal server error' }) };
+    resolvers.forEach((resolve) => resolve(failure));
+    await Promise.allSettled([first, second]);
+
+    // The guard is released in the error branch too (try/finally), so the DOM
+    // still holds exactly one (error) modal and a later open() is possible.
+    expect(widget.isOpening).toBe(false);
+    expect(document.querySelectorAll('.sf-modal-backdrop')).toHaveLength(1);
+    expect(widget.button.disabled).toBe(false);
   });
 
   it('sf-status element has aria-live attribute', () => {

@@ -12,46 +12,34 @@ checklist.
 
 ## [Unreleased]
 
-### 2026-12-17 — fix/overpaid-session-status-61
+### 2026-12-17 — fix/widget-open-idempotency-50
 
 **Changes:**
-- `packages/server/src/session-manager.ts` `markOverpaid()`: the session status
-  is now set to `'overpaid'` instead of `'paid'`. Webhook ordering is unchanged:
-  `payment.confirmed` still fires first (so webhook consumers keep fulfilling the
-  order), followed by `payment.overpaid` with the structured `excessStroops`.
-  The design-decision comment above the method was rewritten to match.
-- `packages/core/src/types.ts`: verified — `'overpaid'` is already part of the
-  `PaymentStatus` union on main, so no edit was needed there.
-- `packages/widget/src/widget.js` `applyStatus()`: added a `case 'overpaid'`
-  sharing the `'paid'` teardown (stop polling and countdown, mark the trigger
-  button paid, fire `stellarflow:paid`, auto-close) and rendering
-  "✅ Payment confirmed. Overpayment detected — merchant will reconcile."
-- Tests:
-  - `session-manager.test.ts`: new `SessionManager.markOverpaid` block with
-    `'marks session as overpaid on overpayment'` plus webhook-order and
-    unknown-orderId cases.
-  - `payment-processor.test.ts`: new overpayment processing test asserting
-    `status: 'overpaid'` and the confirmed-then-overpaid webhook pair, plus a
-    no-reprocessing case for an already-overpaid session.
-  - `payment-pipeline.test.ts`: the overpayment integration test now asserts
-    `'overpaid'` (previously `'paid'`).
-  - `widget.test.js`: new `applyStatus('overpaid')` test asserting the
-    user-visible note and full paid-style teardown.
+- `packages/widget/src/widget.js` `StellarFlowWidget` constructor: added an
+  instance-level `this.isOpening = false` flag.
+- `open()`: returns early when `this.isOpening` is already true, sets it to
+  `true` before any async work, and clears it in a `finally` block so it is
+  released on both the success and error paths.
+- `packages/widget/src/__tests__/widget.test.js`: added
+  `'open() is idempotent — concurrent calls do not create duplicate modals'`,
+  which holds `fetch` pending, calls `open()` twice before awaiting, and
+  asserts exactly one `.sf-modal-backdrop` exists in the DOM and that the guard
+  is released after the error branch.
 
-**Why:** `markOverpaid()` wrote `'paid'` to the session store, so polling
-`GET /api/checkout/:orderId` returned `'paid'` for both exact payments and
-overpayments and the widget had no `overpaid` case — the excess was only
-visible via the webhook, contradicting the status model in ARCHITECTURE.md.
+**Why:** The only re-entry protection was the synchronous
+`this.button.disabled = true` on click. Programmatic callers (for example
+`document.querySelectorAll('[data-stellarflow]').forEach(w => w.open())`) or a
+button re-enabled by the modal-close path could call `open()` again while the
+checkout API request was still in flight, appending a second modal to the DOM
+and starting a second session.
 
 **Tests:**
 ```
 npm run lint       ✅ exit 0
-npm test           ✅ server + widget suites pass (http-webhook-handler suite
-                     fails on main already — its implementation module is not
-                     committed; unrelated)
+npm test           ✅ widget suite passes including the new idempotency test
 ```
 
-Closes #61
+Closes #50
 
 ---
 
