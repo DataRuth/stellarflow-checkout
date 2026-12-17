@@ -12,34 +12,29 @@ checklist.
 
 ## [Unreleased]
 
-### 2025-07-14 — fix/checkout-fiat-amount-validation
+### 2025-07-14 — fix/deploy-md-stellar-cli-version
 
 **Changes:**
-- `packages/server/src/checkout-router.ts` line 89: changed fiatAmount guard from
-  `typeof fiatAmount !== 'number' || fiatAmount <= 0` to
-  `typeof fiatAmount !== 'number' || !isFinite(fiatAmount) || fiatAmount <= 0`.
-  This rejects `Infinity` and `NaN` with 400 instead of letting them reach
-  `quoteService.quote()`, which would produce `'Infinity'` as a crypto amount.
-- Added two tests in `packages/server/src/__tests__/checkout-router.test.ts`:
-  `POST /checkout returns 400 for fiatAmount: Infinity` and
-  `POST /checkout returns 400 for fiatAmount: NaN`.
-- Added VERIFIED rows to `docs/claims-audit.md` for both new tests.
+- `contracts/escrow/DEPLOY.md` Install stellar-cli block: updated curl example from
+  v28.1.0 to v30.0.1, matching the version used for the 2026-11-23 testnet proof run
+  documented in README.md.
+- Added a note below the install block: "Note: CI uses v28.1.0 for reproducibility;
+  v30.0.1 was used for the 2026-11-23 testnet demo run. Either version can build and
+  deploy the contract."
 
-**Why:** `typeof Infinity === 'number'` is true and `Infinity > 0` is true, so the
-old guard let `Infinity` through. `NaN <= 0` is `false` (NaN comparisons always
-return false), so NaN also bypassed the guard. Both then reached
-`quoteService.quote()` and produced an invalid `'Infinity'` crypto amount,
-contradicting SECURITY.md's claim that all endpoints validate and reject invalid values.
+**Why:** README.md clearly documents that v30.0.1 was used for the proven testnet run,
+but DEPLOY.md still pointed developers to v28.1.0, which is misleading for anyone
+following the guide to reproduce that run.
 
 **Tests:**
 ```
 npm run lint       ✅ exit 0
 npm run typecheck  ✅ exit 0
-npm test           ✅ all passed
+npm test           ✅ all passed (no code changes)
 bash scripts/check_claims.sh  ✅ passed
 ```
 
-Closes #51
+Closes #40
 
 ---
 
