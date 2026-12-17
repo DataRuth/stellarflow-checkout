@@ -12,6 +12,37 @@ checklist.
 
 ## [Unreleased]
 
+### 2026-12-17 — fix/widget-open-idempotency-50
+
+**Changes:**
+- `packages/widget/src/widget.js` `StellarFlowWidget` constructor: added an
+  instance-level `this.isOpening = false` flag.
+- `open()`: returns early when `this.isOpening` is already true, sets it to
+  `true` before any async work, and clears it in a `finally` block so it is
+  released on both the success and error paths.
+- `packages/widget/src/__tests__/widget.test.js`: added
+  `'open() is idempotent — concurrent calls do not create duplicate modals'`,
+  which holds `fetch` pending, calls `open()` twice before awaiting, and
+  asserts exactly one `.sf-modal-backdrop` exists in the DOM and that the guard
+  is released after the error branch.
+
+**Why:** The only re-entry protection was the synchronous
+`this.button.disabled = true` on click. Programmatic callers (for example
+`document.querySelectorAll('[data-stellarflow]').forEach(w => w.open())`) or a
+button re-enabled by the modal-close path could call `open()` again while the
+checkout API request was still in flight, appending a second modal to the DOM
+and starting a second session.
+
+**Tests:**
+```
+npm run lint       ✅ exit 0
+npm test           ✅ widget suite passes including the new idempotency test
+```
+
+Closes #50
+
+---
+
 ### 2025-07-14 — fix/deploy-md-stellar-cli-version
 
 **Changes:**
