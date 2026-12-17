@@ -146,19 +146,17 @@ export class SessionManager {
   }
 
   /**
-   * Handle an overpayment: mark the session paid (funds were received in full)
-   * and ALSO fire a payment.overpaid webhook carrying the excess amount so the
-   * merchant's system has a clear signal to initiate reconciliation/refund.
+   * Handle an overpayment: mark the session 'overpaid' and fire BOTH the
+   * payment.confirmed and payment.overpaid webhooks, carrying the excess amount
+   * so the merchant's system has a clear signal to initiate reconciliation/refund.
    *
-   * Design decision: the session is marked 'paid' because the merchant DID
-   * receive at least the quoted amount on-chain — it is safe to fulfil the order.
-   * The separate payment.overpaid webhook is the mechanism for the merchant to
-   * discover and act on the excess. This is more conservative than silently
-   * accepting (which loses the signal entirely) and more practical than marking
-   * the session 'review_required' (which would block order fulfilment even though
-   * the merchant holds sufficient funds). Webhook consumers MUST handle
-   * payment.overpaid as an additional event after payment.confirmed for the same
-   * orderId — they arrive in that order for the same transaction.
+   * Design decision: the session status is 'overpaid' — a distinct terminal
+   * status from 'paid' — so polling clients (GET /api/checkout/:orderId) and
+   * the widget can tell an overpayment apart from an exact payment without
+   * subscribing to webhooks. Order fulfilment is still safe: payment.confirmed
+   * fires first (consumers fulfil the order on it), and payment.overpaid follows
+   * with the structured excessStroops field. Consumers that only listen for
+   * payment.confirmed keep working unchanged.
    */
   async markOverpaid(
     orderId: bigint,
@@ -166,7 +164,7 @@ export class SessionManager {
     reason: string,
     excessStroops: bigint,
   ): Promise<void> {
-    await this.store.updateStatus(orderId, 'paid');
+    await this.store.updateStatus(orderId, 'overpaid');
     const session = await this.store.get(orderId);
     if (session) {
       // First fire payment.confirmed so the merchant knows the order is fulfilled

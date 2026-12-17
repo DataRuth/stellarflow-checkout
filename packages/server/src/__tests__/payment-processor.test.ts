@@ -104,6 +104,30 @@ describe('PaymentProcessor — end-to-end flow', () => {
     expect(webhookEvents[0].type).toBe('payment.underpayment');
   });
 
+  it('marks session as overpaid on overpayment and fires both webhooks in order', async () => {
+    const { processor, manager, webhookEvents } = await makeSetup();
+    await processor.process(makeEvent({ amount: '150.0000000' })); // 50 XLM over
+
+    const session = await manager.getSession(1n);
+    expect(session!.status).toBe('overpaid');
+
+    expect(webhookEvents).toHaveLength(2);
+    expect(webhookEvents[0].type).toBe('payment.confirmed');
+    expect(webhookEvents[1].type).toBe('payment.overpaid');
+    const overpaid = webhookEvents[1] as { excessStroops: bigint };
+    expect(overpaid.excessStroops).toBe(500_000_000n);
+  });
+
+  it('does not re-process an already-overpaid session', async () => {
+    const { processor, manager, webhookEvents } = await makeSetup();
+    await processor.process(makeEvent({ amount: '150.0000000' })); // marks overpaid
+    await processor.process(makeEvent({ txHash: 'different_hash', amount: '150.0000000' }));
+
+    expect(webhookEvents).toHaveLength(2); // only the first confirmation pair
+    const session = await manager.getSession(1n);
+    expect(session!.status).toBe('overpaid'); // not changed
+  });
+
   it('flags wrong asset and fires review webhook', async () => {
     const { processor, manager, webhookEvents } = await makeSetup();
     await processor.process(

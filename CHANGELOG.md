@@ -12,36 +12,34 @@ checklist.
 
 ## [Unreleased]
 
-### 2026-12-17 — fix/rpc-url-scheme-validation-55
+### 2026-12-17 — fix/widget-open-idempotency-50
 
 **Changes:**
-- `packages/server/src/escrow-session.ts` `HttpSorobanRpcClient` constructor:
-  added construction-time validation of `rpcUrl`. The URL must start with
-  `https://` (or `http://localhost` for local dev); anything else — empty
-  string, `javascript:`, `ftp://`, plain `http://` to a remote host — throws
-  `Error('rpcUrl must be an https:// URL (or http://localhost for local dev)')`
-  before a `SorobanRpc.Server` or any `fetch()` call is created.
-- `packages/server/src/__tests__/http-soroban-rpc-client.test.ts`: added a
-  constructor describe block with `'constructor throws on invalid rpcUrl scheme'`
-  covering empty string, `javascript:alert(1)`, `ftp://`, and non-localhost
-  `http://`, plus positive cases for `https://` and `http://localhost`.
+- `packages/widget/src/widget.js` `StellarFlowWidget` constructor: added an
+  instance-level `this.isOpening = false` flag.
+- `open()`: returns early when `this.isOpening` is already true, sets it to
+  `true` before any async work, and clears it in a `finally` block so it is
+  released on both the success and error paths.
+- `packages/widget/src/__tests__/widget.test.js`: added
+  `'open() is idempotent — concurrent calls do not create duplicate modals'`,
+  which holds `fetch` pending, calls `open()` twice before awaiting, and
+  asserts exactly one `.sf-modal-backdrop` exists in the DOM and that the guard
+  is released after the error branch.
 
-**Why:** `createEscrowRouterFromEnv` reads `SOROBAN_RPC_URL` without validating
-it, so a blank `.env` entry or a non-HTTP scheme was stored on the client and
-only blew up later as an opaque `fetch()` failure inside the raw JSON-RPC
-fallback in `_rawGetTransactionStatus()`. A construction-time error names the
-misconfiguration at startup instead.
+**Why:** The only re-entry protection was the synchronous
+`this.button.disabled = true` on click. Programmatic callers (for example
+`document.querySelectorAll('[data-stellarflow]').forEach(w => w.open())`) or a
+button re-enabled by the modal-close path could call `open()` again while the
+checkout API request was still in flight, appending a second modal to the DOM
+and starting a second session.
 
 **Tests:**
 ```
 npm run lint       ✅ exit 0
-npm run typecheck  ✅ exit 0
-npm test           ✅ escrow RPC suite passes incl. new constructor tests
-                     (http-webhook-handler suite fails on main already — its
-                      implementation module is not committed; unrelated)
+npm test           ✅ widget suite passes including the new idempotency test
 ```
 
-Closes #55
+Closes #50
 
 ---
 

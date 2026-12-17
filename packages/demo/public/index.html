@@ -220,7 +220,14 @@
     ═══════════════════════════════════════════════════════════════
   -->
 
-  <script src="/stellarflow-widget.js"></script>
+  <!-- SRI hash of the built widget bundle. Regenerate after changing the widget
+       source: npm run build --workspace @stellarflow/widget, then copy the SRI
+       value from packages/widget/dist/stellarflow-widget.manifest.json. -->
+  <script
+    src="/stellarflow-widget.js"
+    integrity="sha384-mDQS31/t1p7IYVkAQ1aBKZR3XMV74zpfOmohsSMLyI777LEvTabXtyOd8GUyLxHl"
+    crossorigin="anonymous"
+  ></script>
   <script src="/demo.js"></script>
 </body>
 </html>
