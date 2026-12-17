@@ -293,6 +293,12 @@ export class HttpSorobanRpcClient implements SorobanRpcClient {
   private readonly rpcUrl: string;
 
   constructor(rpcUrl: string, network: StellarNetwork) {
+    // Fail fast on a misconfigured SOROBAN_RPC_URL: an empty env entry or a
+    // javascript:/file scheme would otherwise surface later as a confusing
+    // fetch() failure inside the raw JSON-RPC fallback, far from its cause.
+    if (!rpcUrl.startsWith('https://') && !rpcUrl.startsWith('http://localhost')) {
+      throw new Error('rpcUrl must be an https:// URL (or http://localhost for local dev)');
+    }
     this.rpcUrl = rpcUrl;
     this.rpc = new SorobanRpc.Server(rpcUrl, { allowHttp: rpcUrl.startsWith('http://') });
     this.network = network;
