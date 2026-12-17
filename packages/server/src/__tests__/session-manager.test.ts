@@ -319,4 +319,15 @@ describe('SessionManager.updateStatus', () => {
     const updated = await manager.getSession(s.orderId);
     expect(updated!.status).toBe('pending');
   });
+
+  it('updateStatus transitions submitting to expired', async () => {
+    const { manager } = makeManager();
+    const s = await createSession(manager);
+    // Transition to submitting first (mimics a user submitting a tx)
+    await manager.updateStatus(s.orderId, 'submitting');
+    // Sweep logic: transition to expired because expiresAt has passed
+    await manager.updateStatus(s.orderId, 'expired');
+    const updated = await manager.getSession(s.orderId);
+    expect(updated!.status).toBe('expired');
+  });
 });
