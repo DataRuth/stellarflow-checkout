@@ -7,6 +7,11 @@
  * global.fetch is mocked per-test where the raw JSON-RPC fallback is exercised.
  *
  * Verified behaviours:
+ *   HttpSorobanRpcClient constructor:
+ *     - accepts an https:// rpcUrl
+ *     - accepts http://localhost for local dev
+ *     - throws on invalid rpcUrl schemes (empty string, javascript:, ftp://)
+ *
  *   simulateContract:
  *     - calls rpc.simulateTransaction with a Transaction object
  *     - throws EscrowRpcError(SIMULATION_FAILED) on simulation error response
@@ -166,6 +171,40 @@ jest.mock('@stellar/stellar-sdk', () => {
 
 beforeEach(() => {
   jest.clearAllMocks();
+});
+
+// ─── HttpSorobanRpcClient constructor ───────────────────────────────────────
+
+describe('HttpSorobanRpcClient constructor', () => {
+  it('accepts an https:// rpcUrl', () => {
+    expect(() => new HttpSorobanRpcClient(RPC_URL, 'testnet')).not.toThrow();
+  });
+
+  it('accepts http://localhost for local dev', () => {
+    expect(() => new HttpSorobanRpcClient('http://localhost:8000/soroban-rpc', 'testnet')).not.toThrow();
+  });
+
+  it('constructor throws on invalid rpcUrl scheme', () => {
+    // Empty string — e.g. an unset/blank SOROBAN_RPC_URL env entry
+    expect(() => new HttpSorobanRpcClient('', 'testnet')).toThrow(
+      'rpcUrl must be an https:// URL (or http://localhost for local dev)',
+    );
+
+    // Dangerous scheme — must never reach fetch()
+    expect(() => new HttpSorobanRpcClient('javascript:alert(1)', 'testnet')).toThrow(
+      'rpcUrl must be an https:// URL (or http://localhost for local dev)',
+    );
+
+    // Plain non-HTTP scheme
+    expect(() => new HttpSorobanRpcClient('ftp://rpc.example.com', 'testnet')).toThrow(
+      'rpcUrl must be an https:// URL (or http://localhost for local dev)',
+    );
+
+    // http:// to anything other than localhost is rejected too
+    expect(() => new HttpSorobanRpcClient('http://rpc.example.com', 'testnet')).toThrow(
+      'rpcUrl must be an https:// URL (or http://localhost for local dev)',
+    );
+  });
 });
 
 // ─── simulateContract ─────────────────────────────────────────────────────────

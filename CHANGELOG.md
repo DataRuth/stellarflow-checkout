@@ -12,6 +12,39 @@ checklist.
 
 ## [Unreleased]
 
+### 2026-12-17 — fix/rpc-url-scheme-validation-55
+
+**Changes:**
+- `packages/server/src/escrow-session.ts` `HttpSorobanRpcClient` constructor:
+  added construction-time validation of `rpcUrl`. The URL must start with
+  `https://` (or `http://localhost` for local dev); anything else — empty
+  string, `javascript:`, `ftp://`, plain `http://` to a remote host — throws
+  `Error('rpcUrl must be an https:// URL (or http://localhost for local dev)')`
+  before a `SorobanRpc.Server` or any `fetch()` call is created.
+- `packages/server/src/__tests__/http-soroban-rpc-client.test.ts`: added a
+  constructor describe block with `'constructor throws on invalid rpcUrl scheme'`
+  covering empty string, `javascript:alert(1)`, `ftp://`, and non-localhost
+  `http://`, plus positive cases for `https://` and `http://localhost`.
+
+**Why:** `createEscrowRouterFromEnv` reads `SOROBAN_RPC_URL` without validating
+it, so a blank `.env` entry or a non-HTTP scheme was stored on the client and
+only blew up later as an opaque `fetch()` failure inside the raw JSON-RPC
+fallback in `_rawGetTransactionStatus()`. A construction-time error names the
+misconfiguration at startup instead.
+
+**Tests:**
+```
+npm run lint       ✅ exit 0
+npm run typecheck  ✅ exit 0
+npm test           ✅ escrow RPC suite passes incl. new constructor tests
+                     (http-webhook-handler suite fails on main already — its
+                      implementation module is not committed; unrelated)
+```
+
+Closes #55
+
+---
+
 ### 2025-07-14 — fix/deploy-md-stellar-cli-version
 
 **Changes:**
