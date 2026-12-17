@@ -12,23 +12,29 @@ checklist.
 
 ## [Unreleased]
 
-### 2025-07-14 — fix/get-checkout-expiry-transition
+### 2025-01-27 — docs/escrow-api-reference
 
 **Changes:**
-- `packages/server/src/checkout-router.ts` GET `/api/checkout/:orderId`: added an expiry check before `res.json()` — if `session.status === 'submitting' && Date.now() > session.expiresAt`, call `sessionManager.updateStatus(orderIdBig, 'expired')` and return `status: 'expired'`. The session variable changed from `const` to `let` to allow the reassignment.
-- Added a comment noting the status may change as a side effect of the GET call.
-- `packages/server/src/__tests__/checkout-router.test.ts`: new test `GET /:orderId transitions submitting→expired after expiresAt`.
-- `docs/claims-audit.md`: new VERIFIED row for the new behaviour.
+- `README.md`: added `## Soroban escrow API` section documenting all seven escrow
+  endpoints (`POST /api/escrow`, `POST /api/escrow/:orderId/submit`,
+  `POST /api/escrow/:orderId/release`, `POST /api/escrow/:orderId/release/submit`,
+  `POST /api/escrow/:orderId/refund`, `POST /api/escrow/:orderId/refund/submit`,
+  `GET /api/escrow/:orderId`) with request/response shapes, authentication
+  requirements, error HTTP status codes, and a full deposit → release curl example.
 
-**Why:** A customer who submits via the in-browser wallet path and whose transaction is never confirmed on-chain would see `status: submitting` forever, even after the quote window closed. This GET-time check provides a definitive terminal state without requiring a background job. Closes #37.
+**Why:** Developers integrating the escrow flow had to read the source
+(`escrow-router.ts`) to discover request/response shapes and error codes. The
+new section gives them a reference equivalent to the existing classic checkout
+API docs without requiring source code access.
 
 **Tests:**
 ```
-npm run lint      ✅
-npm run typecheck ✅
-npm test          ✅
-bash scripts/check_claims.sh ✅
+npm run lint       ✅ exit 0
+npm run typecheck  ✅ exit 0
+npm test           ✅ all passed
 ```
+
+**Limits:** Docs-only change. No code, contract, or workflow altered.
 
 ---
 
