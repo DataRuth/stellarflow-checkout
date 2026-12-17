@@ -188,3 +188,49 @@ describe('StellarFlowWidget.render()', () => {
   });
 
 });
+
+// ─── Modal keyboard accessibility ────────────────────────────────────────────
+
+describe('Modal keyboard accessibility', () => {
+  it('focus moves to the close button on modal open', () => {
+    const el = makeContainer();
+    const widget = new StellarFlowWidget(el, {
+      apiUrl: 'https://store.example.com',
+      fiatAmount: '9.99',
+      asset: 'XLM',
+      label: 'Test',
+    });
+    widget.render();
+    widget.showModal('<p>Test content</p>');
+
+    const closeBtn = document.querySelector('.sf-modal-close');
+    expect(closeBtn).not.toBeNull();
+    expect(document.activeElement).toBe(closeBtn);
+  });
+
+  it('pressing Escape closes the modal and re-enables the trigger button', () => {
+    const el = makeContainer();
+    const widget = new StellarFlowWidget(el, {
+      apiUrl: 'https://store.example.com',
+      fiatAmount: '9.99',
+      asset: 'XLM',
+      label: 'Test',
+    });
+    widget.render();
+    // Disable the button (as open() does)
+    widget.button.disabled = true;
+    widget.showModal('<p>Test content</p>');
+
+    expect(document.querySelector('.sf-modal-backdrop')).not.toBeNull();
+
+    // Dispatch Escape on the backdrop
+    const backdrop = document.querySelector('.sf-modal-backdrop');
+    const escEvent = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true });
+    backdrop.dispatchEvent(escEvent);
+
+    // Modal must be gone
+    expect(document.querySelector('.sf-modal-backdrop')).toBeNull();
+    // Trigger button must be re-enabled
+    expect(widget.button.disabled).toBe(false);
+  });
+});

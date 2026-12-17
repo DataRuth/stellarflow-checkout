@@ -202,6 +202,34 @@ app.get('/health', (_req, res) => {
   });
 });
 
+// ─── Session expiry sweep ─────────────────────────────────────────────────────
+
+// Transition any `submitting` session that has passed its expiresAt to `expired`.
+// This handles the case where a customer closes their tab mid-payment and never
+// polls again — without this sweep those sessions stay `submitting` forever and
+// inflate the active-session count returned by GET /api/sessions.
+//
+// The sweep intentionally does NOT query Horizon for each txHash. That would
+// be N Horizon calls per cycle. The correct approach (tracked separately) is to
+// store the txHash at submission time and only query Horizon when it is present.
+
+const SESSION_SWEEP_INTERVAL_MS = parseInt(
+  process.env.SESSION_SWEEP_INTERVAL_MS ?? '60000',
+  10,
+);
+
+const sweepInterval = setInterval(async () => {
+  const sessions = await sessionManager.listSessions();
+  const now = Date.now();
+  for (const s of sessions) {
+    if (s.status === 'submitting' && now > s.expiresAt) {
+      await sessionManager.updateStatus(s.orderId, 'expired');
+    }
+  }
+}, SESSION_SWEEP_INTERVAL_MS);
+
+console.log(`[sweep] Session expiry sweep enabled (interval: ${SESSION_SWEEP_INTERVAL_MS}ms)`);
+
 // ─── Start ────────────────────────────────────────────────────────────────────
 
 const server = app.listen(PORT, () => {
@@ -219,10 +247,12 @@ const server = app.listen(PORT, () => {
 
 // Graceful shutdown
 process.on('SIGTERM', () => {
+  clearInterval(sweepInterval);
   listener.stop();
   server.close(() => process.exit(0));
 });
 process.on('SIGINT', () => {
+  clearInterval(sweepInterval);
   listener.stop();
   server.close(() => process.exit(0));
 });

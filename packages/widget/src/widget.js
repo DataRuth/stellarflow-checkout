@@ -652,6 +652,42 @@ class StellarFlowWidget {
       }
     });
     document.body.appendChild(backdrop);
+    // Move focus into the dialog so keyboard users start inside it (WCAG 2.1 SC 2.1.2)
+    const closeBtn = backdrop.querySelector('.sf-modal-close');
+    if (closeBtn) closeBtn.focus();
+    // Escape key closes the modal and re-enables the trigger button
+    backdrop.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        this.closeModal();
+        if (this.button) this.button.disabled = false;
+      }
+    });
+    // Focus trap: Tab and Shift+Tab cycle within the modal
+    const modal = backdrop.querySelector('.sf-modal');
+    if (modal) {
+      modal.addEventListener('keydown', (e) => {
+        if (e.key !== 'Tab') return;
+        const focusable = Array.from(
+          modal.querySelectorAll(
+            'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+          )
+        ).filter((el) => !el.disabled);
+        if (focusable.length === 0) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey) {
+          if (document.activeElement === first) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else {
+          if (document.activeElement === last) {
+            e.preventDefault();
+            first.focus();
+          }
+        }
+      });
+    }
     this.modal = backdrop;
   }
 

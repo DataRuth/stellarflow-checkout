@@ -196,6 +196,7 @@ describe('InMemoryCursorStore', () => {
 describe('FileCursorStore', () => {
   let tmpDir: string;
   let cursorFile: string;
+  let atomicFile: string | null = null;
 
   beforeEach(() => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'stellarflow-test-'));
@@ -204,6 +205,13 @@ describe('FileCursorStore', () => {
 
   afterEach(() => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  afterEach(() => {
+    if (atomicFile) {
+      try { fs.unlinkSync(atomicFile); } catch { /* already gone */ }
+      atomicFile = null;
+    }
   });
 
   it('returns null when the cursor file does not exist yet', async () => {
@@ -246,5 +254,20 @@ describe('FileCursorStore', () => {
     const store = new FileCursorStore(relativePath);
     await store.save('abc');
     expect(await store.load()).toBe('abc');
+  });
+
+  it('FileCursorStore: save writes atomically readable content', async () => {
+    atomicFile = path.join(os.tmpdir(), 'sf-atomic-' + Date.now() + '.txt');
+    const store = new FileCursorStore(atomicFile);
+    await store.save('pt-atomic-99');
+    const content = fs.readFileSync(atomicFile, 'utf8');
+    expect(content).toBe('pt-atomic-99');
+  });
+
+  it('FileCursorStore: load after save with large cursor token round-trips correctly', async () => {
+    const largeCursor = 'x'.repeat(50);
+    const store = new FileCursorStore(cursorFile);
+    await store.save(largeCursor);
+    expect(await store.load()).toBe(largeCursor);
   });
 });

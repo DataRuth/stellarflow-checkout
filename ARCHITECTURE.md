@@ -39,6 +39,60 @@ This document records the key architectural decisions made during the v1 build. 
 
 ---
 
+### 2b. ReflectorPriceSource (v0.3)
+
+**Decision:** Implement `ReflectorPriceSource` as a second `PriceSource` via the
+existing interface, without removing `CoinGeckoPriceSource`.
+
+**What Reflector is:**
+Reflector is a decentralised on-chain oracle maintained by trusted Stellar
+ecosystem organisations. Node operators aggregate prices from external sources,
+sign update transactions under multisig consensus, and write immutable price
+records to a Soroban contract. Prices update every 5 minutes (resolution = 300 s).
+
+**Contract interface used:**
+`ReflectorPulse` contracts expose a read-only `lastprice(asset)` method that
+returns `Option<PriceData>` where `PriceData = { price: i128, timestamp: u64 }`.
+All prices are denominated in a base asset (USD for most public contracts) and
+encoded as integers: `usdPrice = price / 10^decimals()`.
+
+The `Asset` enum is encoded as a Soroban vec variant:
+- `Asset::Other(Symbol)` → `scvVec([scvSymbol("Other"), scvSymbol("XLM")])`
+- `Asset::Stellar(Address)` → for on-chain Soroban token contracts
+
+**Implementation:** `packages/core/src/reflector-price-source.ts`.
+Uses `rpc.Server.simulateTransaction` for free read-only contract simulation.
+Never submits a signed transaction; no private key is required.
+
+**USDC short-circuit:** Same as `CoinGeckoPriceSource` — USDC always returns
+$1.00 without an RPC call.
+
+**Stale-price guard:** Rejects any price whose timestamp is older than
+`maxPriceAgeMs` (default: 10 minutes) so stale oracle data is never silently
+used if the oracle stops updating.
+
+**Known contract addresses:**
+- Mainnet (ReflectorPulse, USD-quoted, free): `CAFJZQWSED6YAWZU3GWRTOCNPPCGBN32L7QV43XX5LZLFTK6JLN34DLN`
+- Testnet: No stable long-lived deployment maintained; use mainnet address in
+  local testing or deploy a copy from the open-source reflector-contract repo.
+
+**No new dependencies:** Uses `@stellar/stellar-sdk` (already a workspace
+dependency). No additional npm packages required.
+
+**Usage:**
+```typescript
+import { ReflectorPriceSource, QuoteService } from '@stellarflow/core';
+
+const source = new ReflectorPriceSource({
+  rpcUrl: 'https://soroban-testnet.stellar.org',
+  contractId: 'CAFJZQWSED6YAWZU3GWRTOCNPPCGBN32L7QV43XX5LZLFTK6JLN34DLN',
+  network: 'testnet',
+});
+const quoteService = new QuoteService(source);
+```
+
+---
+
 ### 3. Manual review flow: Webhooks
 
 **Decision:** Webhook callbacks via `SessionManager.onWebhook(handler)`.
@@ -158,21 +212,7 @@ A more complete fix also stores the `txHash` on the session at submission time a
 
 ### Gap 2 — Background sweep for unqueried stuck sessions
 
-**Problem:** The on-demand reconcile in Gap 1 only fires when the order is next polled. If no one queries a stuck session (e.g. the customer abandoned the tab), the session stays in `submitting` indefinitely. This inflates the "active" session count and could prevent the idempotency store from being cleaned up correctly.
-
-**Minimal fix (post-MVP):** A `setInterval` sweep in `server.ts` that runs every 60 seconds, calls `sessionManager.listSessions()`, and transitions any `submitting` session past `expiresAt` to `expired`:
-```ts
-setInterval(async () => {
-  const sessions = await sessionManager.listSessions();
-  const now = Date.now();
-  for (const s of sessions) {
-    if (s.status === 'submitting' && now > s.expiresAt) {
-      await sessionManager.updateStatus(s.orderId, 'expired');
-    }
-  }
-}, 60_000);
-```
-This sweep intentionally does not query Horizon for each `txHash` — that would be N Horizon calls per sweep cycle. The correct approach is to store the `txHash` at submission time (see Gap 1) and only query Horizon if the hash is present.
+**Status: Resolved.** A `setInterval` sweep is now running in `packages/demo/src/server.ts`. The interval defaults to 60 s and is configurable via `SESSION_SWEEP_INTERVAL_MS`. It calls `sessionManager.listSessions()` and transitions any `submitting` session past `expiresAt` to `expired`. The interval is cleared in both `SIGTERM` and `SIGINT` handlers.
 
 ---
 
@@ -429,8 +469,8 @@ These are explicitly out of scope for v1 but should be tracked as GitHub issues:
 | Persistent storage | SQLite/Postgres SessionStore and IdempotencyStore implementations |
 | Webhook signing | HMAC-SHA256 signature header for webhook security |
 | Dashboard UI | Merchant review queue for flagged payments |
-| Stuck-session expiry | Transition `submitting` sessions to `expired` after `expiresAt` (see Known gaps above) |
-| Background sweep | Periodic sweep to resolve stuck `submitting` sessions without a query trigger (see Known gaps above) |
+| Stuck-session expiry | Transition `submitting` sessions to `expired` after `expiresAt` (see Gap 1 above) |
+| Background sweep | **Resolved** — `setInterval` sweep in `packages/demo/src/server.ts` (see Gap 2 above) |
 
 ---
 

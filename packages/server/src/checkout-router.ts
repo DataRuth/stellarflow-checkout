@@ -86,7 +86,7 @@ export function createCheckoutRouter(opts: CheckoutRouterOptions): Router {
         label?: unknown;
       };
 
-      if (typeof fiatAmount !== 'number' || fiatAmount <= 0) {
+      if (typeof fiatAmount !== 'number' || !isFinite(fiatAmount) || fiatAmount <= 0) {
         res.status(400).json({ error: 'fiatAmount must be a positive number' });
         return;
       }
@@ -147,10 +147,20 @@ export function createCheckoutRouter(opts: CheckoutRouterOptions): Router {
         return;
       }
 
-      const session = await sessionManager.getSession(orderIdBig);
+      let session = await sessionManager.getSession(orderIdBig);
       if (!session) {
         res.status(404).json({ error: 'Session not found' });
         return;
+      }
+
+      // NOTE: status may change as a side effect of this GET call.
+      // If a wallet-path submission never confirmed on-chain and the quote
+      // window has since closed, we transition submitting → expired here so
+      // the client gets a definitive terminal state rather than 'submitting'
+      // indefinitely.
+      if (session.status === 'submitting' && Date.now() > session.expiresAt) {
+        await sessionManager.updateStatus(orderIdBig, 'expired');
+        session = { ...session, status: 'expired' };
       }
 
       res.json({

@@ -192,6 +192,24 @@ describe('POST /api/checkout', () => {
     expect(res.body.error).toContain('fiatAmount');
   });
 
+  it('POST /checkout returns 400 for fiatAmount: Infinity', async () => {
+    const { app } = buildApp();
+    const res = await request(app)
+      .post('/api/checkout')
+      .send({ fiatAmount: Infinity, assetCode: 'XLM' })
+      .expect(400);
+    expect(res.body.error).toContain('fiatAmount');
+  });
+
+  it('POST /checkout returns 400 for fiatAmount: NaN', async () => {
+    const { app } = buildApp();
+    const res = await request(app)
+      .post('/api/checkout')
+      .send({ fiatAmount: NaN, assetCode: 'XLM' })
+      .expect(400);
+    expect(res.body.error).toContain('fiatAmount');
+  });
+
   it('returns 400 when assetCode is missing', async () => {
     const { app } = buildApp();
     const res = await request(app)
@@ -280,6 +298,29 @@ describe('GET /api/checkout/:orderId', () => {
 
     const res = await request(app).get(`/api/checkout/${orderId}`).expect(200);
     expect(res.body.status).toBe('paid');
+  });
+
+  it('GET /:orderId transitions submitting→expired after expiresAt', async () => {
+    const { store, app } = buildApp();
+
+    // Create a session that is already in submitting state with an expired quote
+    const submittingSession = {
+      orderId: 42n,
+      label: 'Stuck Submission',
+      asset: { code: 'XLM' as const },
+      amount: '10.0000000',
+      destination: MERCHANT,
+      expiresAt: Date.now() - 1000, // already past
+      status: 'submitting' as const,
+      network: NETWORK,
+    };
+    await store.create(submittingSession);
+
+    const res = await request(app)
+      .get('/api/checkout/42')
+      .expect(200);
+
+    expect(res.body.status).toBe('expired');
   });
 });
 
