@@ -335,6 +335,11 @@ class StellarFlowWidget {
     this.networkInfo = null;
     this.activeTab = 'wallet'; // 'wallet' | 'qr'
     this.kitStateListener = null;
+    // Guards against concurrent open() calls (e.g. app code iterating over
+    // widgets, or a re-enabled button clicked again while the checkout API
+    // call is still in flight). Without it, two overlapping calls would append
+    // two modals to the DOM.
+    this.isOpening = false;
   }
 
   render() {
@@ -348,6 +353,11 @@ class StellarFlowWidget {
   }
 
   async open() {
+    // Idempotency guard: a second concurrent call must be a no-op so only one
+    // modal/session bootstrap ever runs at a time.
+    if (this.isOpening) return;
+    this.isOpening = true;
+
     this.button.disabled = true;
     this.showModal(`<div class="sf-loader"><span class="sf-spinner" aria-hidden="true"></span>Preparing checkout…</div>`);
 
@@ -375,6 +385,9 @@ class StellarFlowWidget {
     } catch (err) {
       this.showErrorModal(`Failed to create checkout session: ${err.message}`);
       this.button.disabled = false;
+    } finally {
+      // Released on both the success and error paths so a later open() works.
+      this.isOpening = false;
     }
   }
 

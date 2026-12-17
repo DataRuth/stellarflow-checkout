@@ -11,6 +11,7 @@
  *   - StellarFlowWidget renders a checkout button into the container
  *   - StellarFlowWidget dispatches stellarflow:error on API failure
  *   - StellarFlowWidget skips rendering when apiUrl is missing
+ *   - StellarFlowWidget.open() is idempotent: concurrent calls create one modal
  */
 
 import { init, StellarFlowWidget } from '../widget.js';
@@ -144,6 +145,43 @@ describe('StellarFlowWidget.render()', () => {
 
     expect(errorEvents.length).toBeGreaterThanOrEqual(1);
     expect(errorEvents[0]).toHaveProperty('message');
+  });
+
+  it('open() is idempotent — concurrent calls do not create duplicate modals', async () => {
+    const el = makeContainer();
+    const widget = new StellarFlowWidget(el, {
+      apiUrl: 'https://store.example.com',
+      fiatAmount: '9.99',
+      asset: 'XLM',
+      label: 'Test',
+    });
+    widget.render();
+
+    // fetch stays pending until we resolve it — this keeps open() in flight
+    // so a second concurrent open() hits the idempotency guard.
+    const resolvers = [];
+    global.fetch = jest.fn().mockImplementation(
+      () => new Promise((resolve) => { resolvers.push(resolve); }),
+    );
+
+    const first = widget.open();
+    const second = widget.open();
+
+    // While the checkout API call is in flight, the guard must be held…
+    expect(widget.isOpening).toBe(true);
+    // …and the second call must NOT have appended another modal.
+    expect(document.querySelectorAll('.sf-modal-backdrop')).toHaveLength(1);
+
+    // Let the in-flight requests fail so open() runs its error branch.
+    const failure = { ok: false, status: 500, json: async () => ({ error: 'Internal server error' }) };
+    resolvers.forEach((resolve) => resolve(failure));
+    await Promise.allSettled([first, second]);
+
+    // The guard is released in the error branch too (try/finally), so the DOM
+    // still holds exactly one (error) modal and a later open() is possible.
+    expect(widget.isOpening).toBe(false);
+    expect(document.querySelectorAll('.sf-modal-backdrop')).toHaveLength(1);
+    expect(widget.button.disabled).toBe(false);
   });
 
   it('sf-status element has aria-live attribute', () => {
