@@ -12,37 +12,34 @@ checklist.
 
 ## [Unreleased]
 
-### 2026-12-17 — fix/demo-sri-integrity-59
+### 2026-12-17 — fix/widget-open-idempotency-50
 
 **Changes:**
-- `packages/demo/public/index.html`: the `<script>` tag loading
-  `/stellarflow-widget.js` now carries
-  `integrity="sha384-mDQS31/t1p7IYVkAQ1aBKZR3XMV74zpfOmohsSMLyI777LEvTabXtyOd8GUyLxHl"`
-  and `crossorigin="anonymous"`. The hash is the SRI value produced by
-  rebuilding the widget on this branch (`npm run build --workspace @stellarflow/widget`),
-  read from `packages/widget/dist/stellarflow-widget.manifest.json`, and is
-  reproducible: an incremental rebuild of unchanged widget sources emits the
-  identical hash. A comment above the tag explains how to refresh it after
-  widget source changes.
+- `packages/widget/src/widget.js` `StellarFlowWidget` constructor: added an
+  instance-level `this.isOpening = false` flag.
+- `open()`: returns early when `this.isOpening` is already true, sets it to
+  `true` before any async work, and clears it in a `finally` block so it is
+  released on both the success and error paths.
+- `packages/widget/src/__tests__/widget.test.js`: added
+  `'open() is idempotent — concurrent calls do not create duplicate modals'`,
+  which holds `fetch` pending, calls `open()` twice before awaiting, and
+  asserts exactly one `.sf-modal-backdrop` exists in the DOM and that the guard
+  is released after the error branch.
 
-**Why:** The page's own MERCHANT INTEGRATION NOTES (and SECURITY.md) instruct
-merchants to load the widget with an SRI hash, yet the demo shipped the tag
-without `integrity=`, contradicting the documented guidance and shipping a
-non-hardened reference page.
-
-**Approach:** Option A from the issue (static hash) — chosen because it needs
-no new script, npm wiring, or post-build patching step, and esbuild's output
-for unchanged sources is byte-stable so the pinned hash stays valid until the
-widget actually changes.
+**Why:** The only re-entry protection was the synchronous
+`this.button.disabled = true` on click. Programmatic callers (for example
+`document.querySelectorAll('[data-stellarflow]').forEach(w => w.open())`) or a
+button re-enabled by the modal-close path could call `open()` again while the
+checkout API request was still in flight, appending a second modal to the DOM
+and starting a second session.
 
 **Tests:**
 ```
-npm run build --workspace @stellarflow/widget  ✅ exit 0; SRI printed matches
-                                                  the integrity= value committed
-npm run build                                    ✅ exit 0 (all workspaces)
+npm run lint       ✅ exit 0
+npm test           ✅ widget suite passes including the new idempotency test
 ```
 
-Closes #59
+Closes #50
 
 ---
 
