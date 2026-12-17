@@ -12,6 +12,32 @@ checklist.
 
 ## [Unreleased]
 
+### 2025-07-14 — fix/deploy-md-stellar-cli-version
+
+**Changes:**
+- `contracts/escrow/DEPLOY.md` Install stellar-cli block: updated curl example from
+  v28.1.0 to v30.0.1, matching the version used for the 2026-11-23 testnet proof run
+  documented in README.md.
+- Added a note below the install block: "Note: CI uses v28.1.0 for reproducibility;
+  v30.0.1 was used for the 2026-11-23 testnet demo run. Either version can build and
+  deploy the contract."
+
+**Why:** README.md clearly documents that v30.0.1 was used for the proven testnet run,
+but DEPLOY.md still pointed developers to v28.1.0, which is misleading for anyone
+following the guide to reproduce that run.
+
+**Tests:**
+```
+npm run lint       ✅ exit 0
+npm run typecheck  ✅ exit 0
+npm test           ✅ all passed (no code changes)
+bash scripts/check_claims.sh  ✅ passed
+```
+
+Closes #40
+
+---
+
 ### 2025-07-14 — fix/escrow-extend-ttl-assert
 
 **Changes:**
