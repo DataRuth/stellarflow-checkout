@@ -97,9 +97,9 @@ npx ts-node scripts/escrow-testnet-demo.ts
 | Testnet proof script | ✅ written, typechecks | `scripts/escrow-testnet-demo.ts` |
 | Live testnet run | ✅ **Run 2026-11-23** — deposit/release (Order A) and deposit/refund (Order B) confirmed on-chain | See [Verified on Stellar testnet](#verified-on-stellar-testnet) above and [`docs/testnet-proof.md`](docs/testnet-proof.md) |
 
-Counts are not hard-coded per component to avoid staleness. As of 2026-11-23 the
-suite was **35 Rust contract tests** (`cargo test --locked` in `contracts/escrow`)
-and **372 TypeScript tests across 17 suites** (`npm test`). For the current
+Counts are not hard-coded per component to avoid staleness. As of 2026-12-17 the
+suite was **37 Rust contract tests** (`cargo test --locked` in `contracts/escrow`)
+and **451 TypeScript tests across 21 suites** (`npm test`). For the current
 numbers see the CI badges at the top of this file, or regenerate them:
 
 ```bash

@@ -329,6 +329,28 @@ describe('POST /api/escrow', () => {
     expect(res.body.error).toMatch(/timeoutLedgers/);
   });
 
+  // Type-coercion edge cases: JSON booleans and numeric-looking strings must
+  // be rejected by the typeof/Number.isInteger guard, never coerced.
+  it('POST /escrow returns 400 when timeoutLedgers is a boolean (true)', async () => {
+    const { app } = makeApp();
+    const res = await request(app).post('/api/escrow').send({
+      payerAddress: PAYER, merchantAddress: MERCHANT, tokenContractId: TOKEN_ID, amount: AMOUNT,
+      timeoutLedgers: true,
+    });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/timeoutLedgers/);
+  });
+
+  it('POST /escrow returns 400 when timeoutLedgers is a string "518400"', async () => {
+    const { app } = makeApp();
+    const res = await request(app).post('/api/escrow').send({
+      payerAddress: PAYER, merchantAddress: MERCHANT, tokenContractId: TOKEN_ID, amount: AMOUNT,
+      timeoutLedgers: '518400',
+    });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/timeoutLedgers/);
+  });
+
   it('503 when escrow not configured', async () => {
     const res = await request(makeUnconfiguredApp()).post('/api/escrow').send({
       payerAddress: PAYER, merchantAddress: MERCHANT, tokenContractId: TOKEN_ID, amount: AMOUNT,

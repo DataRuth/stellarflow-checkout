@@ -12,6 +12,89 @@ checklist.
 
 ## [Unreleased]
 
+### 2026-12-17 — fix/ed25519-dalek-pin-60
+
+**Changes:**
+- `contracts/escrow/Cargo.toml` `[dependencies]`: added the explicit
+  upper-bound pin CONTRIBUTING.md § "Pin dependencies with known
+  version-range problems" asks for:
+  ```toml
+  # Explicit upper bound: soroban-env-host's >=2.0.0 constraint can resolve to
+  # ed25519-dalek 3.x which has a breaking API. Pin to <3 until upstream fixes it.
+  # Remove once soroban-env-host publishes a version that requires >=3 explicitly.
+  ed25519-dalek = "=2.2.0"
+  ```
+  `2.2.0` is the version the committed `contracts/escrow/Cargo.lock` already
+  resolves to. The previous comment claimed the transitive `^2.0.0`
+  constraint could never reach 3.x, which contradicts CONTRIBUTING.md's
+  warning about the historically loose `>=2.0.0` constraint; the pin makes
+  the bound explicit instead of relying on that reasoning.
+- `contracts/escrow/Cargo.lock`: only the `stellarflow-escrow` package's
+  dependency list gained the `ed25519-dalek` edge that a direct dependency
+  requires. No resolved version changed anywhere — ed25519-dalek stays at
+  2.2.0 and `cargo test --locked` passes against the updated lock.
+
+- `contracts/escrow/src/lib.rs` (tests only): fixed
+  `test_extend_escrow_ttl_increases_ttl`, which failed on main. Its assertion
+  demanded `TTL >= TTL_EXTEND_TO` (12,614,400), but the contract's
+  `bump_ttl()` clamps to `env.storage().max_ttl()` and `extend_ttl()` can only
+  set `live_until` to `max_ttl - 1`, so the reachable ceiling in the test Env
+  is `min(TTL_EXTEND_TO, max_ttl - 1)` = 6,311,999. The assertion now compares
+  against that computed ceiling, matching the documented "clamped by max_ttl"
+  behaviour. Contract logic is unchanged; all 37 tests pass.
+- `README.md` / `docs/claims-audit.md`: refreshed the as-of test-count note
+  (37 Rust contract tests, 451 TypeScript tests across 21 suites, verified
+  2026-12-17).
+
+**Why:** The lockfile gives reproducibility today, but a future
+`cargo update` or any lockfile-ignoring environment could otherwise resolve
+ed25519-dalek to the 3.x series, which has a breaking API change, and fail
+the build in a hard-to-diagnose way.
+
+**Tests:**
+```
+cargo test --locked   (contracts/escrow) ✅ 37 passed, 0 failed
+npm run test:contracts (repo root)       ✅ same suite via the root script
+bash scripts/check_claims.sh             ✅ all rows OK
+npm run lint && npm run typecheck        ✅ exit 0 (TS side unaffected)
+npm test                                 ✅ 451 tests across 21 suites
+```
+
+Closes #60
+
+---
+
+### 2026-12-17 — fix/timeout-ledgers-type-coercion-56
+
+**Changes:**
+- `packages/server/src/__tests__/escrow-router.test.ts`: added two tests next
+  to the existing range test for `POST /api/escrow`:
+  `POST /escrow returns 400 when timeoutLedgers is a boolean (true)` and
+  `POST /escrow returns 400 when timeoutLedgers is a string "518400"`. Both
+  assert HTTP 400 and a `timeoutLedgers` validation error.
+- `docs/claims-audit.md`: widened the existing timeoutLedgers VERIFIED row to
+  name the two new tests alongside the range test, and narrowed the claim
+  wording to "integer `number` (booleans and numeric strings rejected)".
+
+**Why:** The router guard
+(`typeof timeoutLedgers !== 'number' || !Number.isInteger(timeoutLedgers)`)
+already rejects booleans and strings, but only numeric boundary values were
+tested. A JSON client can legally send `true` or `"518400"`; the tests now pin
+that neither is coerced into a valid timeout. No production code changed — the
+guard handled both cases on the first run.
+
+**Tests:**
+```
+npm run lint                   ✅ exit 0
+npm run typecheck              ✅ exit 0
+npm test                       ✅ escrow-router suite green, incl. both new tests
+bash scripts/check_claims.sh   ✅ all rows OK
+```
+
+Closes #56
+
+---
+
 ### 2026-12-17 — fix/escrow-503-unconfigured-62
 
 **Changes:**

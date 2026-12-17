@@ -1330,11 +1330,15 @@ mod tests {
             ttl_after_extend >= ttl_after_deposit,
             "extend_escrow_ttl must not decrease TTL"
         );
-        // The bump target is TTL_EXTEND_TO; in the test environment max_ttl is
-        // large enough that the extension reaches TTL_EXTEND_TO exactly.
+        // The bump target is TTL_EXTEND_TO, clamped by env.storage().max_ttl().
+        // extend_ttl() can only set live_until to max_ttl - 1, so the reachable
+        // ceiling in this Env is min(TTL_EXTEND_TO, max_ttl - 1) — assert against
+        // that instead of the raw constant, which the test Env cannot reach.
+        let max_ttl = env.storage().max_ttl();
+        let reachable_target = TTL_EXTEND_TO.min(max_ttl.saturating_sub(1));
         assert!(
-            ttl_after_extend >= TTL_EXTEND_TO,
-            "TTL after extend must be >= TTL_EXTEND_TO ({TTL_EXTEND_TO}), got {ttl_after_extend}"
+            ttl_after_extend >= reachable_target,
+            "TTL after extend must be >= min(TTL_EXTEND_TO, max_ttl - 1) ({reachable_target}), got {ttl_after_extend}"
         );
         // Also assert against the threshold (the minimum guaranteed lower bound).
         assert!(
