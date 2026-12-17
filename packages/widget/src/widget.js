@@ -349,7 +349,7 @@ class StellarFlowWidget {
 
   async open() {
     this.button.disabled = true;
-    this.showModal(`<div class="sf-loader"><span class="sf-spinner"></span>Preparing checkout…</div>`);
+    this.showModal(`<div class="sf-loader"><span class="sf-spinner" aria-hidden="true"></span>Preparing checkout…</div>`);
 
     try {
       // Fetch network info and create session in parallel
@@ -452,8 +452,8 @@ class StellarFlowWidget {
         <a class="sf-deeplink" href="${payment.sep0007Uri}">Open in Stellar Wallet App</a>
       </div>
 
-      <div class="sf-status pending" id="sf-status-${orderId}">
-        <span class="sf-spinner"></span>Waiting for payment…
+      <div class="sf-status pending" id="sf-status-${orderId}" aria-live="polite" aria-atomic="true">
+        <span class="sf-spinner" aria-hidden="true"></span>Waiting for payment…
       </div>
     `;
 
@@ -500,7 +500,7 @@ class StellarFlowWidget {
 
     try {
       // 1. Build the unsigned transaction on the server
-      this.setStatus(statusEl, 'submitting', `<span class="sf-spinner"></span>Building transaction…`);
+      this.setStatus(statusEl, 'submitting', `<span class="sf-spinner" aria-hidden="true"></span>Building transaction…`);
 
       const { txXdr, networkPassphrase } = await apiFetch(
         `${this.config.apiUrl}/api/checkout/${orderId}/tx`,
@@ -509,7 +509,7 @@ class StellarFlowWidget {
       );
 
       // 2. Ask the customer to sign via the kit
-      this.setStatus(statusEl, 'submitting', `<span class="sf-spinner"></span>Check your wallet to approve…`);
+      this.setStatus(statusEl, 'submitting', `<span class="sf-spinner" aria-hidden="true"></span>Check your wallet to approve…`);
 
       const { signedTxXdr } = await StellarWalletsKit.signTransaction(txXdr, {
         networkPassphrase,
@@ -517,7 +517,7 @@ class StellarFlowWidget {
       });
 
       // 3. Submit the signed transaction
-      this.setStatus(statusEl, 'submitting', `<span class="sf-spinner"></span>Submitting to Stellar network…`);
+      this.setStatus(statusEl, 'submitting', `<span class="sf-spinner" aria-hidden="true"></span>Submitting to Stellar network…`);
 
       await apiFetch(
         `${this.config.apiUrl}/api/checkout/${orderId}/submit`,
@@ -526,7 +526,7 @@ class StellarFlowWidget {
       );
 
       // 4. Polling will pick up the confirmation via the Horizon SSE listener
-      this.setStatus(statusEl, 'pending', `<span class="sf-spinner"></span>Submitted — waiting for confirmation…`);
+      this.setStatus(statusEl, 'pending', `<span class="sf-spinner" aria-hidden="true"></span>Submitted — waiting for confirmation…`);
 
     } catch (err) {
       // User rejected signing — put the button back
@@ -551,6 +551,11 @@ class StellarFlowWidget {
   setStatus(el, className, html) {
     if (!el) return;
     el.className = `sf-status ${className}`;
+    // Terminal error states are time-sensitive and must be announced immediately.
+    // All other transitions (pending, submitting, paid) use polite so they don't
+    // interrupt ongoing screen-reader output.
+    const assertiveStatuses = ['review_required', 'underpayment', 'wrong_asset', 'expired'];
+    el.setAttribute('aria-live', assertiveStatuses.includes(className) ? 'assertive' : 'polite');
     el.innerHTML = html;
   }
 

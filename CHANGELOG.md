@@ -12,6 +12,22 @@ checklist.
 
 ## [Unreleased]
 
+### 2025-01-27 — fix/widget-aria-live-43
+
+**Changes:**
+- `packages/widget/src/widget.js`: the `.sf-status` div in `renderPaymentUI()` already carries `aria-live="polite"` and `aria-atomic="true"`. Updated `setStatus()` to also call `el.setAttribute('aria-live', ...)` on every call: `"assertive"` for terminal error states (`review_required`, `underpayment`, `wrong_asset`, `expired`) and `"polite"` for all others. Spinner `<span>` elements throughout the widget already carry `aria-hidden="true"`.
+- `packages/widget/src/__tests__/widget.test.js`: added test `'sf-status element has aria-live attribute'` covering both the `"polite"` path (pending, submitting, paid) and the `"assertive"` path (all four terminal error states).
+
+**Why:** Screen readers only announce `aria-live` region content when the element updates. Without resetting `aria-live` to `"assertive"` on error, users relying on a screen reader might miss critical payment-failure announcements.
+
+**Tests:**
+```
+npm run lint       ✅
+npm test           ✅
+```
+
+**Closes #43**
+
 ### 2026-11-23 — docs/node-version-fix
 
 **Changes:**
