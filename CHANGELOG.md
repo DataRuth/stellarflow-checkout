@@ -12,6 +12,32 @@ checklist.
 
 ## [Unreleased]
 
+### 2025-07-14 — fix/claims-audit-sessions-verified
+
+**Changes:**
+- `docs/claims-audit.md`: upgraded the `/api/sessions` SESSIONS_API_KEY guard row
+  from `REWORDED` to `VERIFIED`, citing the existing test
+  `'returns 401 when sessionsApiKey is set and no Authorization header is provided'`
+  (backtick-quoted so `check_claims.sh` verifies it automatically).
+- Removed the now-outdated note #2 from the "Notes on REWORDED rows" section.
+- Updated "Last updated" timestamp.
+
+**Why:** The row was marked REWORDED with the note "jest tests do not explicitly
+test key-on/key-off for the sessions route directly". In fact,
+`packages/server/src/__tests__/checkout-router.test.ts` lines 603–680 contain
+three tests that explicitly cover the guard: no-auth → 401, wrong-token → 401,
+correct-token → 200. The audit row was stale and needed to reflect reality.
+
+**Tests:**
+```
+bash scripts/check_claims.sh  ✅ 94 rows, all OK
+npm test -- --forceExit       ✅ 414 passed, 19 suites
+```
+
+**Limits:** Docs-only change. No source code altered. closes #41
+
+---
+
 ### 2025-01-27 — docs/escrow-api-reference
 
 **Changes:**
