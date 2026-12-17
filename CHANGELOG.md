@@ -12,6 +12,25 @@ checklist.
 
 ## [Unreleased]
 
+### 2025-01-27 — fix/session-expiry-sweep-38
+
+**Changes:**
+- `packages/demo/src/server.ts`: added a `setInterval` sweep that runs every 60 s (configurable via `SESSION_SWEEP_INTERVAL_MS` env var). The sweep calls `sessionManager.listSessions()` and transitions any session where `s.status === 'submitting' && Date.now() > s.expiresAt` to `expired`. Logs `[sweep] Session expiry sweep enabled (interval: <N>ms)` on startup. The interval is cleared in both `SIGTERM` and `SIGINT` graceful-shutdown handlers.
+- `packages/demo/.env.example`: added `SESSION_SWEEP_INTERVAL_MS` with an explanatory comment.
+- `packages/server/src/__tests__/session-manager.test.ts`: added test `'updateStatus transitions submitting to expired'` covering the submitting → expired status transition that the sweep relies on.
+- `ARCHITECTURE.md`: replaced Gap 2 "post-MVP" description with a "Status: Resolved" note.
+
+**Why:** Sessions that enter `submitting` state and whose tab is then closed remain stuck in `submitting` indefinitely, inflating the active-session count returned by `GET /api/sessions`.
+
+**Tests:**
+```
+npm run lint       ✅
+npm run typecheck  ✅
+npm test           ✅
+```
+
+**Closes #38**
+
 ### 2026-11-23 — docs/node-version-fix
 
 **Changes:**
