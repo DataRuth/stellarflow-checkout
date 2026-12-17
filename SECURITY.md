@@ -127,11 +127,56 @@ from `/demo.js` (an external file) rather than an inline `<script>` block, so
 
 Testnet is the default in every config, example, and script. Mainnet requires explicit opt-in and triggers a startup warning. This prevents accidental mainnet transactions during development.
 
+### HTTP webhook signing
+
+`createHttpWebhookHandler()` delivers events over HTTP with HMAC-SHA256 request signing.
+Every POST request includes an `X-StellarFlow-Signature: sha256=<hex>` header computed
+over the exact JSON body bytes. Merchants should verify this header before processing the
+event.
+
+**Merchant verification snippet (Node.js):**
+
+```typescript
+import { createHmac, timingSafeEqual } from 'node:crypto';
+
+function verifyWebhookSignature(
+  rawBody: Buffer | string,
+  signatureHeader: string,
+  secret: string,
+): boolean {
+  const body = typeof rawBody === 'string' ? rawBody : rawBody.toString('utf8');
+  const expected = `sha256=${createHmac('sha256', secret).update(body, 'utf8').digest('hex')}`;
+  const a = Buffer.from(expected, 'utf8');
+  const b = Buffer.from(signatureHeader, 'utf8');
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+// Express example — use express.raw() to get the raw body bytes:
+app.post('/webhook', express.raw({ type: 'application/json' }), (req, res) => {
+  const sig = req.headers['x-stellarflow-signature'] as string;
+  if (!verifyWebhookSignature(req.body, sig, process.env.WEBHOOK_SECRET!)) {
+    res.status(401).send('Invalid signature');
+    return;
+  }
+  const event = JSON.parse(req.body.toString('utf8'));
+  // ... handle event
+  res.sendStatus(200);
+});
+```
+
+**Key points:**
+- Use `express.raw()` (not `express.json()`) so the body is available as a `Buffer`
+  before JSON parsing; re-serialising a parsed object may change whitespace and invalidate
+  the signature.
+- Use `timingSafeEqual` for the final comparison to prevent timing-oracle attacks.
+- The `WEBHOOK_SECRET` must match the secret passed to `createHttpWebhookHandler()` on
+  the server side. See `packages/demo/.env.example` for configuration.
+
 ## Known limitations (v1)
 
 - The session store and idempotency store are in-memory. **A server restart loses all session state.** Do not use the demo server for production without implementing a persistent store.
 - Webhook delivery is fire-and-forget with no retry. Failed webhook handlers are logged but not retried.
-- There is no built-in HTTP webhook delivery helper in v0.2. `SessionManager.onWebhook()` only supports in-process callbacks. A `createHttpWebhookHandler()` factory with HMAC-SHA256 signing is a documented v0.5 roadmap item — see `docs/good-first-issues.md`.
+- `createHttpWebhookHandler()` is available from `@stellarflow/server` for HTTP webhook delivery with HMAC-SHA256 signing (see below). Webhook delivery is fire-and-forget with no retry. Failed webhook handlers are logged but not retried.
 
 ### Release API key (`RELEASE_API_KEY`)
 

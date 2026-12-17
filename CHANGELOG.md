@@ -12,6 +12,43 @@ checklist.
 
 ## [Unreleased]
 
+### 2025-07-14 — feat/http-webhook-handler
+
+**Changes:**
+- `packages/server/src/http-webhook-handler.ts`: new file exporting
+  `createHttpWebhookHandler({ url, secret, timeoutMs?, fetchImpl? })` which
+  returns a `WebhookHandler` that POSTs JSON-serialised events to `url` and
+  sets `X-StellarFlow-Signature: sha256=<hex>` using HMAC-SHA256 (Node built-in
+  `crypto`). Delivery errors and timeouts are caught and logged — they never
+  propagate into `SessionManager`. BigInt values are serialised as strings.
+  `fetchImpl` is injectable for test isolation. No new npm dependencies.
+- `packages/server/src/index.ts`: added `export * from './http-webhook-handler'`
+  so `createHttpWebhookHandler` is part of the `@stellarflow/server` public API.
+- `packages/server/src/__tests__/http-webhook-handler.test.ts`: new test file with
+  seven tests covering correct URL/headers/signature, BigInt serialisation,
+  signature-over-exact-bytes invariant, non-2xx swallowing, network error
+  swallowing, and timeout/abort handling.
+- `packages/demo/.env.example`: added `WEBHOOK_URL` and `WEBHOOK_SECRET` env vars
+  with documentation comments.
+- `SECURITY.md`: replaced the v0.2 roadmap note with a note that the helper is now
+  available; added a merchant verification snippet with a Node.js/Express example
+  using `express.raw()` and `timingSafeEqual`.
+
+**Why:** `SessionManager.onWebhook()` previously only supported in-process callbacks.
+Merchants integrating from a separate backend needed a way to receive signed HTTP
+webhook events without writing the HMAC plumbing themselves.
+
+**Tests:**
+```
+npm run lint       ✅ exit 0
+npm run typecheck  ✅ exit 0
+npm test           ✅ all passed (7 new tests in http-webhook-handler.test.ts)
+```
+
+Closes #44
+
+---
+
 ### 2025-07-14 — fix/escrow-extend-ttl-assert
 
 **Changes:**
