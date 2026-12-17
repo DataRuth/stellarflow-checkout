@@ -402,7 +402,7 @@ export function createEscrowRouter(opts: EscrowRouterOptions): Router {
         return;
       }
 
-      store.update(orderId, { status: 'deposited' });
+      store.update(orderId, { status: 'deposited', payerUnlockLedger: record.deposited_at + record.timeout_ledgers });
       res.json({ txHash, status: 'deposited', orderId });
     } catch (err) {
       inFlight.delete(req.params.orderId ?? '');
@@ -706,6 +706,7 @@ export function createEscrowRouter(opts: EscrowRouterOptions): Router {
       res.json({
         orderId,
         status: latestSession.status,
+        ...(latestSession.payerUnlockLedger !== undefined && { payerUnlockLedger: latestSession.payerUnlockLedger }),
         onChain: onChainRecord,
         reconcileError,
         session: {

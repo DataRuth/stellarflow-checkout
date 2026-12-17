@@ -380,6 +380,30 @@ describe('POST /api/escrow/:orderId/submit', () => {
     );
   });
 
+  it('payerUnlockLedger is set in session after deposit confirmed', async () => {
+    const rpc = createMockRpc();
+    const { app } = makeApp({}, rpc);
+    const createRes = await request(app).post('/api/escrow').send({
+      payerAddress: PAYER, merchantAddress: MERCHANT, tokenContractId: TOKEN_ID, amount: AMOUNT,
+    });
+    expect(createRes.status).toBe(201);
+    const orderId = createRes.body.orderId as string;
+
+    // deposited_at=1000, timeout_ledgers=518400 → payerUnlockLedger=519400
+    rpc.simulateContract.mockResolvedValue({ result: makeHeldRecord({ deposited_at: 1000, timeout_ledgers: 518400 }) });
+    const signedXdr = buildSignedDepositXdr(orderId);
+
+    await request(app)
+      .post(`/api/escrow/${orderId}/submit`)
+      .send({ signedDepositXdr: signedXdr })
+      .expect(200);
+
+    // GET should include payerUnlockLedger = deposited_at + timeout_ledgers
+    const getRes = await request(app).get(`/api/escrow/${orderId}`).expect(200);
+    expect(typeof getRes.body.payerUnlockLedger).toBe('number');
+    expect(getRes.body.payerUnlockLedger).toBe(1000 + 518400);
+  });
+
   it('400 + submitSignedTx NOT called when wrong contract ID', async () => {
     const rpc = createMockRpc();
     const { app } = makeApp({}, rpc);

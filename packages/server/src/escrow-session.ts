@@ -140,7 +140,8 @@ export interface EscrowCheckoutSession {
   createdAt: string;
   /**
    * Ledger number after which the payer may self-refund.
-   * Calculated as deposited_at + timeout_ledgers once confirmed on-chain.
+   * Populated as `deposited_at + timeout_ledgers` after the on-chain deposit
+   * is confirmed and the escrow record is verified in POST /api/escrow/:orderId/submit.
    */
   payerUnlockLedger?: number;
   /** Contract ID of the deployed escrow contract */
