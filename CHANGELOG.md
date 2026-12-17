@@ -12,6 +12,37 @@ checklist.
 
 ## [Unreleased]
 
+### 2025-07-14 — fix/checkout-fiat-amount-validation
+
+**Changes:**
+- `packages/server/src/checkout-router.ts` line 89: changed fiatAmount guard from
+  `typeof fiatAmount !== 'number' || fiatAmount <= 0` to
+  `typeof fiatAmount !== 'number' || !isFinite(fiatAmount) || fiatAmount <= 0`.
+  This rejects `Infinity` and `NaN` with 400 instead of letting them reach
+  `quoteService.quote()`, which would produce `'Infinity'` as a crypto amount.
+- Added two tests in `packages/server/src/__tests__/checkout-router.test.ts`:
+  `POST /checkout returns 400 for fiatAmount: Infinity` and
+  `POST /checkout returns 400 for fiatAmount: NaN`.
+- Added VERIFIED rows to `docs/claims-audit.md` for both new tests.
+
+**Why:** `typeof Infinity === 'number'` is true and `Infinity > 0` is true, so the
+old guard let `Infinity` through. `NaN <= 0` is `false` (NaN comparisons always
+return false), so NaN also bypassed the guard. Both then reached
+`quoteService.quote()` and produced an invalid `'Infinity'` crypto amount,
+contradicting SECURITY.md's claim that all endpoints validate and reject invalid values.
+
+**Tests:**
+```
+npm run lint       ✅ exit 0
+npm run typecheck  ✅ exit 0
+npm test           ✅ all passed
+bash scripts/check_claims.sh  ✅ passed
+```
+
+Closes #51
+
+---
+
 ### 2025-07-14 — fix/escrow-extend-ttl-assert
 
 **Changes:**

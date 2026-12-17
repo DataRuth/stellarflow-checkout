@@ -192,6 +192,24 @@ describe('POST /api/checkout', () => {
     expect(res.body.error).toContain('fiatAmount');
   });
 
+  it('POST /checkout returns 400 for fiatAmount: Infinity', async () => {
+    const { app } = buildApp();
+    const res = await request(app)
+      .post('/api/checkout')
+      .send({ fiatAmount: Infinity, assetCode: 'XLM' })
+      .expect(400);
+    expect(res.body.error).toContain('fiatAmount');
+  });
+
+  it('POST /checkout returns 400 for fiatAmount: NaN', async () => {
+    const { app } = buildApp();
+    const res = await request(app)
+      .post('/api/checkout')
+      .send({ fiatAmount: NaN, assetCode: 'XLM' })
+      .expect(400);
+    expect(res.body.error).toContain('fiatAmount');
+  });
+
   it('returns 400 when assetCode is missing', async () => {
     const { app } = buildApp();
     const res = await request(app)
