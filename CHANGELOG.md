@@ -12,6 +12,72 @@ checklist.
 
 ## [Unreleased]
 
+### 2026-12-18 — feat/escrow-terminal-tests
+
+**Changes:**
+- `contracts/escrow/src/lib.rs` (tests module only — no contract logic touched): three
+  new Rust unit tests following the existing helpers (`create_token`, `mint`,
+  `order_id`, `env.mock_all_auths()`):
+  - `test_refund_after_release_fails` — deposit (with an explicit timeout), release,
+    advance the ledger past the payer unlock point, then attempt `refund` as the
+    payer; asserts `EscrowError::AlreadyReleased` (code 3) and that the failed call
+    moved no funds (merchant keeps the released amount, contract holds 0).
+  - `test_double_refund_fails` — deposit, merchant refund, then a second merchant
+    refund attempt; asserts `EscrowError::AlreadyRefunded` (code 4) and unchanged
+    balances after the failed call.
+  - `test_get_escrow_after_release_and_refund` — deposits two escrows at a known
+    ledger with an explicit timeout, releases one and refunds the other, then reads
+    both records back; asserts the statuses decode to `Released`/`Refunded` while
+    payer, merchant, token, amount, `deposited_at`, and `timeout_ledgers` stay
+    intact — protecting against a future change that clears or mutates storage on
+    terminal transitions.
+- `contracts/escrow/Cargo.toml`: the `ed25519-dalek = "=2.2.0"` resolution pin moved
+  under `[target.'cfg(not(target_family = "wasm"))'.dependencies]` (the same gating
+  pattern `soroban-sdk` itself uses for `soroban-env-host`). The pin exists only to
+  keep the env-host/test dependency graph on the 2.x series; declaring it as an
+  unconditional dependency put it in the wasm32v1-none graph, where its default
+  features enable `sha2/std` → `crypto-common/std`, and `std` is not shipped for
+  that target. Hosted exactly as before; `Cargo.lock` is byte-for-byte unchanged.
+- `docs/claims-audit.md`: three VERIFIED rows naming the new test functions, backing
+  the contracts README refund-outcome rows for `AlreadyReleased` (3) and
+  `AlreadyRefunded` (4) and the readability of a terminal `EscrowRecord`.
+
+**Why:** the contract test module covered double release and release-after-refund but
+never exercised refund on a terminal escrow, never called refund twice, and never read
+`get_escrow` after a terminal transition — so those outcomes of `refund` and the
+survivability of the stored record were pinned only by the contract code and the
+README error table. Separately, the wasm-target clippy/build command in CI could not
+complete on a fresh toolchain because the resolution pin leaked std-only transitive
+features into the wasm graph.
+
+**Tests:** exact commands run in `contracts/escrow` (rustc/cargo 1.100.1,
+`wasm32v1-none` target installed, `stellar-cli` 28.1.0 on PATH, and
+`SOROBAN_SDK_BUILD_SYSTEM_SUPPORTS_SPEC_SHAKING_V2=true` exported — the same env var
+CI sets):
+
+```
+cargo fmt --check                                                        ✅ exit 0
+SOROBAN_SDK_BUILD_SYSTEM_SUPPORTS_SPEC_SHAKING_V2=true \
+  cargo clippy --locked --target wasm32v1-none -- -D warnings            ✅ Finished dev profile, no warnings
+SOROBAN_SDK_BUILD_SYSTEM_SUPPORTS_SPEC_SHAKING_V2=true \
+  cargo build --locked --target wasm32v1-none --release                  ✅ Finished release profile
+cargo test --locked                                                      ✅ running 40 tests
+                                                                           test result: ok. 40 passed; 0 failed
+                                                                           (37 pre-existing + the 3 new tests)
+npm run lint && npm run typecheck && npm test                             ✅ 22 suites, 466 tests
+                                                                           (no TypeScript change on this branch;
+                                                                           same tree as the passing run this session)
+bash scripts/check_claims.sh                                              ✅ all rows OK
+```
+
+`git status` after the runs shows only `Cargo.toml`, `src/lib.rs`, and
+`docs/claims-audit.md` modified — `Cargo.lock` is untouched, so the committed
+lockfile still governs every command above.
+
+**Limits:** no TS/server change was expected and none was made; the pin relocation is
+manifest-only build configuration, not contract logic. Contract behaviour is
+unchanged — the new tests only assert outcomes the state machine already documents.
+
 ### 2026-12-18 — feat/demo-env-wiring
 
 **Changes:**
