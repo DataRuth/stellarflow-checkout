@@ -479,15 +479,34 @@ Create a checkout session.
 {
   "orderId": "1",
   "status": "pending",
+  "sessionToken": "3f9c…64 hex chars…",
   "quote": { "cryptoAmount": "99.9000000", "assetCode": "XLM", "pricePerUnit": 0.1, "fiatAmount": 9.99, "expiresAt": "..." },
   "payment": { "destination": "GXXX...", "sep0007Uri": "web+stellar:pay?...", "qrDataUrl": "data:image/png;base64,..." }
 }
 ```
 
+`sessionToken` is a one-time per-session capability (32 random bytes, hex). Send it
+back as the `X-StellarFlow-Session-Token` header on the status endpoint to receive
+the full session payload.
+
 ### `GET /api/checkout/:orderId`
 
-Poll session status. Returns `pending`, `submitting`, `paid`, `expired`,
-`underpayment`, `wrong_asset`, or `review_required`.
+Poll session status. OrderIds are small sequential integers (they double as the
+payment `MEMO_ID`), so this endpoint never exposes order contents to an
+unauthenticated poller.
+
+**Without `X-StellarFlow-Session-Token` (or with a wrong token)** — HTTP 200:
+```json
+{ "orderId": "1", "status": "pending", "expiresAt": "2026-12-18T12:00:00.000Z" }
+```
+
+**With the matching `X-StellarFlow-Session-Token` header** — HTTP 200:
+```json
+{ "orderId": "1", "status": "pending", "label": "Order #1", "expiresAt": "2026-12-18T12:00:00.000Z", "asset": { "code": "XLM" }, "amount": "99.9000000" }
+```
+
+Statuses are `pending`, `submitting`, `paid`, `expired`, `underpayment`,
+`wrong_asset`, or `review_required`.
 
 ### `POST /api/checkout/:orderId/tx`
 

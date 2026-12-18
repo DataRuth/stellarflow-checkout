@@ -12,71 +12,62 @@ checklist.
 
 ## [Unreleased]
 
-### 2026-12-18 — feat/escrow-terminal-tests
+### 2026-12-18 — feat/checkout-session-token
 
 **Changes:**
-- `contracts/escrow/src/lib.rs` (tests module only — no contract logic touched): three
-  new Rust unit tests following the existing helpers (`create_token`, `mint`,
-  `order_id`, `env.mock_all_auths()`):
-  - `test_refund_after_release_fails` — deposit (with an explicit timeout), release,
-    advance the ledger past the payer unlock point, then attempt `refund` as the
-    payer; asserts `EscrowError::AlreadyReleased` (code 3) and that the failed call
-    moved no funds (merchant keeps the released amount, contract holds 0).
-  - `test_double_refund_fails` — deposit, merchant refund, then a second merchant
-    refund attempt; asserts `EscrowError::AlreadyRefunded` (code 4) and unchanged
-    balances after the failed call.
-  - `test_get_escrow_after_release_and_refund` — deposits two escrows at a known
-    ledger with an explicit timeout, releases one and refunds the other, then reads
-    both records back; asserts the statuses decode to `Released`/`Refunded` while
-    payer, merchant, token, amount, `deposited_at`, and `timeout_ledgers` stay
-    intact — protecting against a future change that clears or mutates storage on
-    terminal transitions.
-- `contracts/escrow/Cargo.toml`: the `ed25519-dalek = "=2.2.0"` resolution pin moved
-  under `[target.'cfg(not(target_family = "wasm"))'.dependencies]` (the same gating
-  pattern `soroban-sdk` itself uses for `soroban-env-host`). The pin exists only to
-  keep the env-host/test dependency graph on the 2.x series; declaring it as an
-  unconditional dependency put it in the wasm32v1-none graph, where its default
-  features enable `sha2/std` → `crypto-common/std`, and `std` is not shipped for
-  that target. Hosted exactly as before; `Cargo.lock` is byte-for-byte unchanged.
-- `docs/claims-audit.md`: three VERIFIED rows naming the new test functions, backing
-  the contracts README refund-outcome rows for `AlreadyReleased` (3) and
-  `AlreadyRefunded` (4) and the readability of a terminal `EscrowRecord`.
+- `packages/core/src/types.ts`: `CheckoutSession` gained an optional `sessionToken`
+  field (32 random bytes, hex) — optional because stores and rows written before this
+  change have none, and such sessions always answer status polls with the reduced
+  payload. The field is never used on-chain: orderIds remain the small sequential
+  `MEMO_ID` integers the memo scheme requires.
+- `packages/server/src/session-manager.ts`: `createSession` now mints the per-session
+  token with `crypto.randomBytes(32).toString('hex')` and stores it on the session, so
+  every `SessionStore` implementation persists it via the existing create path.
+- `packages/server/src/sqlite-store.ts`: the sessions schema gained a `session_token`
+  column; the constructor runs a `PRAGMA table_info` check and adds the column with
+  `ALTER TABLE sessions ADD COLUMN session_token TEXT` when a pre-existing database
+  lacks it, so legacy rows keep loading (tokenless) and new rows round-trip the token.
+- `packages/server/src/checkout-router.ts`: the `POST /api/checkout` 201 response now
+  includes `sessionToken`. `GET /api/checkout/:orderId` returns the full payload
+  (orderId, status, label, expiresAt, asset, amount) only when the request carries an
+  `X-StellarFlow-Session-Token` header matching the stored token via the timing-safe
+  helper; tokenless or wrong-token requests get HTTP 200 with
+  `{ orderId, status, expiresAt }` only. `POST /tx` and `POST /submit` are unchanged.
+- `packages/server/src/auth.ts` (new): shared `timingSafeEqualStrings` helper.
+  `escrow-router.ts`'s `requireReleaseAuth` now calls it instead of its local
+  buffer-pad copy, so both guards share one implementation of the same comparison.
+- `packages/server/src/index.ts`: exports the auth helper publicly.
+- Tests: creation coverage asserts the 64-hex token; status-endpoint coverage asserts
+  the reduced payload for tokenless and wrong-token polls (absent `label`/`asset`/
+  `amount` keys) and the full field set for a matching header; session-manager tests
+  assert distinct per-session tokens and store persistence; SQLite tests round-trip the
+  token, return tokenless legacy rows, and exercise the in-place `ALTER TABLE`
+  migration against a real pre-token schema file.
+- `SECURITY.md`: input-validation section documents the reduced unauthenticated status
+  payload, the `X-StellarFlow-Session-Token` header, and the shared timing-safe helper.
+- `README.md`: `POST /api/checkout` shows `sessionToken` in the response example and
+  `GET /api/checkout/:orderId` documents both response variants.
+- `docs/claims-audit.md`: VERIFIED rows for the new tests (creation token, header
+  match, tokenless/wrong-token reduced payload, SQLite round-trip and legacy-column
+  migration) plus a shared timing-safe-comparison row.
 
-**Why:** the contract test module covered double release and release-after-refund but
-never exercised refund on a terminal escrow, never called refund twice, and never read
-`get_escrow` after a terminal transition — so those outcomes of `refund` and the
-survivability of the stored record were pinned only by the contract code and the
-README error table. Separately, the wasm-target clippy/build command in CI could not
-complete on a fresh toolchain because the resolution pin leaked std-only transitive
-features into the wasm graph.
+**Why:** classic checkout orderIds are sequential `BigInt`s starting at 1 (they are
+the payment `MEMO_ID`), so anyone who could reach the API could walk
+`/api/checkout/1`, `/api/checkout/2`, … and read each order's label, asset, and
+amount and watch statuses flip. The escrow flow solved this class of problem with
+unguessable 32-byte orderIds; the classic flow had neither an equivalent capability
+nor any authentication on the status endpoint.
 
-**Tests:** exact commands run in `contracts/escrow` (rustc/cargo 1.100.1,
-`wasm32v1-none` target installed, `stellar-cli` 28.1.0 on PATH, and
-`SOROBAN_SDK_BUILD_SYSTEM_SUPPORTS_SPEC_SHAKING_V2=true` exported — the same env var
-CI sets):
+**Tests:** `npm run lint`, `npm run typecheck`, and `npm test` pass (22 suites,
+473 tests — includes the new checkout-router, session-manager, and sqlite-store
+cases). `bash scripts/check_claims.sh` passes (117 rows, all OK). The widget needed no change: it
+renders label and amounts from the creation response and only reads `status` from
+the polling endpoint, which the reduced payload keeps supplying.
 
-```
-cargo fmt --check                                                        ✅ exit 0
-SOROBAN_SDK_BUILD_SYSTEM_SUPPORTS_SPEC_SHAKING_V2=true \
-  cargo clippy --locked --target wasm32v1-none -- -D warnings            ✅ Finished dev profile, no warnings
-SOROBAN_SDK_BUILD_SYSTEM_SUPPORTS_SPEC_SHAKING_V2=true \
-  cargo build --locked --target wasm32v1-none --release                  ✅ Finished release profile
-cargo test --locked                                                      ✅ running 40 tests
-                                                                           test result: ok. 40 passed; 0 failed
-                                                                           (37 pre-existing + the 3 new tests)
-npm run lint && npm run typecheck && npm test                             ✅ 22 suites, 466 tests
-                                                                           (no TypeScript change on this branch;
-                                                                           same tree as the passing run this session)
-bash scripts/check_claims.sh                                              ✅ all rows OK
-```
-
-`git status` after the runs shows only `Cargo.toml`, `src/lib.rs`, and
-`docs/claims-audit.md` modified — `Cargo.lock` is untouched, so the committed
-lockfile still governs every command above.
-
-**Limits:** no TS/server change was expected and none was made; the pin relocation is
-manifest-only build configuration, not contract logic. Contract behaviour is
-unchanged — the new tests only assert outcomes the state machine already documents.
+**Limits:** `/tx` and `/submit` are deliberately not token-guarded (they cannot leak
+order contents and already reject non-pending sessions), and the escrow status
+endpoint is untouched (its orderIds are already unguessable). Tokens are stored
+alongside sessions, so a store dump exposes them together with the order rows.
 
 ### 2026-12-18 — feat/demo-env-wiring
 
