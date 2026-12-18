@@ -417,6 +417,15 @@ document.addEventListener('stellarflow:review', (e) => {
 });
 ```
 
+Two notes for self-hosting deployments. Set `ORIGIN_DOMAIN` in
+`packages/demo/.env` only when the checkout server is reachable at a public
+HTTPS host — SEP-0007 wallets must fetch that domain's
+`/.well-known/stellar.toml` to validate the request, so leaving it unset
+(the default) simply omits the `origin_domain` parameter from checkout URIs.
+The demo server serves `/.well-known/stellar.toml` itself, built at request
+time from the resolved network's passphrase, so a configured host running this
+server satisfies the wallet-side lookup without any extra file to deploy.
+
 ---
 
 ## Server-side integration

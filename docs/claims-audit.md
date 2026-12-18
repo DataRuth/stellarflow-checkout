@@ -65,6 +65,9 @@ The test-name column uses backticks for every name that `scripts/check_claims.sh
 | Rust contract test count as of the last verification run | README.md § Soroban escrow honest status | `contracts/escrow/src/lib.rs` | Count verified by running `cargo test --locked` on 2026-12-17 (37 tests, 0 failures); command and date in README | REWORDED |
 | Contract CI runs fmt, clippy, test, WASM build | README.md § Soroban escrow honest status | `.github/workflows/contracts.yml` | CI workflow file verified by reading `.github/workflows/contracts.yml` | REWORDED |
 | GET /:orderId transitions submitting→expired when past expiresAt | README.md § Session lifecycle | `checkout-router.ts` GET /checkout/:orderId | `GET /:orderId transitions submitting→expired after expiresAt` | VERIFIED |
+| SEP-0007 URI omits `origin_domain` unless `ORIGIN_DOMAIN` is configured | README.md § Embed the widget | `packages/core/src/sep0007.ts` `sessionToSep0007Uri` | `omits origin_domain when the option is absent`, `includes origin_domain when the option is provided` | VERIFIED |
+| Demo serves `GET /.well-known/stellar.toml` with the resolved network's `NETWORK_PASSPHRASE` and a `DOCUMENTATION` section | README.md § Embed the widget | `packages/demo/src/server.ts` well-known route | Served route verified manually with curl on both testnet and mainnet configs; demo app is not under Jest | REWORDED |
+| Demo warns at startup when `ORIGIN_DOMAIN` is a localhost value on mainnet | packages/demo/.env.example; README.md § Embed the widget | `packages/demo/src/server.ts` startup guard | Startup warning observed in server log; demo app is not under Jest | REWORDED |
 
 ---
 
