@@ -122,6 +122,7 @@ from `/demo.js` (an external file) rather than an inline `<script>` block, so
 - All API endpoints validate input types and reject invalid values with 400 responses.
 - `orderId` values are parsed as `BigInt` to prevent integer overflow.
 - Amounts are compared as fixed-point integers (stroops) to avoid floating-point precision errors.
+- Classic checkout orderIds are small sequential `MEMO_ID` integers by design (memos must stay small integers), so they are not secret. The unauthenticated `GET /api/checkout/:orderId` status poll therefore returns a reduced payload — `orderId`, `status`, and `expiresAt` only — with HTTP 200, so enumerating sequential ids reveals nothing beyond status transitions of guessable ids. `POST /api/checkout` also returns a one-time `sessionToken` (32 random bytes, hex); sending it as the `X-StellarFlow-Session-Token` header on the status request returns the full session payload (label, asset, amount). A missing or wrong token yields the reduced payload, never a 401/403, so simple polling clients keep working. The token is compared with the shared timing-safe helper in `packages/server/src/auth.ts`; the escrow flow needs no equivalent because its orderIds are already unguessable 32-byte values.
 
 ### Testnet default
 

@@ -12,6 +12,63 @@ checklist.
 
 ## [Unreleased]
 
+### 2026-12-18 — feat/checkout-session-token
+
+**Changes:**
+- `packages/core/src/types.ts`: `CheckoutSession` gained an optional `sessionToken`
+  field (32 random bytes, hex) — optional because stores and rows written before this
+  change have none, and such sessions always answer status polls with the reduced
+  payload. The field is never used on-chain: orderIds remain the small sequential
+  `MEMO_ID` integers the memo scheme requires.
+- `packages/server/src/session-manager.ts`: `createSession` now mints the per-session
+  token with `crypto.randomBytes(32).toString('hex')` and stores it on the session, so
+  every `SessionStore` implementation persists it via the existing create path.
+- `packages/server/src/sqlite-store.ts`: the sessions schema gained a `session_token`
+  column; the constructor runs a `PRAGMA table_info` check and adds the column with
+  `ALTER TABLE sessions ADD COLUMN session_token TEXT` when a pre-existing database
+  lacks it, so legacy rows keep loading (tokenless) and new rows round-trip the token.
+- `packages/server/src/checkout-router.ts`: the `POST /api/checkout` 201 response now
+  includes `sessionToken`. `GET /api/checkout/:orderId` returns the full payload
+  (orderId, status, label, expiresAt, asset, amount) only when the request carries an
+  `X-StellarFlow-Session-Token` header matching the stored token via the timing-safe
+  helper; tokenless or wrong-token requests get HTTP 200 with
+  `{ orderId, status, expiresAt }` only. `POST /tx` and `POST /submit` are unchanged.
+- `packages/server/src/auth.ts` (new): shared `timingSafeEqualStrings` helper.
+  `escrow-router.ts`'s `requireReleaseAuth` now calls it instead of its local
+  buffer-pad copy, so both guards share one implementation of the same comparison.
+- `packages/server/src/index.ts`: exports the auth helper publicly.
+- Tests: creation coverage asserts the 64-hex token; status-endpoint coverage asserts
+  the reduced payload for tokenless and wrong-token polls (absent `label`/`asset`/
+  `amount` keys) and the full field set for a matching header; session-manager tests
+  assert distinct per-session tokens and store persistence; SQLite tests round-trip the
+  token, return tokenless legacy rows, and exercise the in-place `ALTER TABLE`
+  migration against a real pre-token schema file.
+- `SECURITY.md`: input-validation section documents the reduced unauthenticated status
+  payload, the `X-StellarFlow-Session-Token` header, and the shared timing-safe helper.
+- `README.md`: `POST /api/checkout` shows `sessionToken` in the response example and
+  `GET /api/checkout/:orderId` documents both response variants.
+- `docs/claims-audit.md`: VERIFIED rows for the new tests (creation token, header
+  match, tokenless/wrong-token reduced payload, SQLite round-trip and legacy-column
+  migration) plus a shared timing-safe-comparison row.
+
+**Why:** classic checkout orderIds are sequential `BigInt`s starting at 1 (they are
+the payment `MEMO_ID`), so anyone who could reach the API could walk
+`/api/checkout/1`, `/api/checkout/2`, … and read each order's label, asset, and
+amount and watch statuses flip. The escrow flow solved this class of problem with
+unguessable 32-byte orderIds; the classic flow had neither an equivalent capability
+nor any authentication on the status endpoint.
+
+**Tests:** `npm run lint`, `npm run typecheck`, and `npm test` pass (22 suites,
+473 tests — includes the new checkout-router, session-manager, and sqlite-store
+cases). `bash scripts/check_claims.sh` passes (117 rows, all OK). The widget needed no change: it
+renders label and amounts from the creation response and only reads `status` from
+the polling endpoint, which the reduced payload keeps supplying.
+
+**Limits:** `/tx` and `/submit` are deliberately not token-guarded (they cannot leak
+order contents and already reject non-pending sessions), and the escrow status
+endpoint is untouched (its orderIds are already unguessable). Tokens are stored
+alongside sessions, so a store dump exposes them together with the order rows.
+
 ### 2026-12-18 — feat/demo-env-wiring
 
 **Changes:**
