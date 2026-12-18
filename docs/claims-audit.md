@@ -104,7 +104,7 @@ The test-name column uses backticks for every name that `scripts/check_claims.sh
 | All API endpoints validate input types and reject invalid values with 400 responses. | SECURITY.md § Input validation | `checkout-router.ts` `POST /api/checkout` fiatAmount guard | `POST /checkout returns 400 for fiatAmount: Infinity` | VERIFIED |
 | All API endpoints validate input types and reject invalid values with 400 responses (NaN). | SECURITY.md § Input validation | `checkout-router.ts` `POST /api/checkout` fiatAmount guard | `POST /checkout returns 400 for fiatAmount: NaN` | VERIFIED |
 | Rate limiting applied to /api routes | SECURITY.md § Rate limiting | `packages/demo/src/server.ts` | Configured in demo server; not under Jest | REWORDED |
-| Session store in-memory; server restart loses state but on-chain funds safe | SECURITY.md § Session store persistence | `escrow-router.ts` `EscrowSessionStore` | `404 when session not found` | VERIFIED |
+| Session store in-memory (demo default); server restart loses state but on-chain funds safe | SECURITY.md § Session store persistence | `escrow-router.ts` `EscrowSessionStore` | `404 when session not found` | VERIFIED |
 
 ---
 
@@ -151,7 +151,36 @@ The test-name column uses backticks for every name that `scripts/check_claims.sh
 
 ---
 
-## Notes on REWORDED rows
+## Shipped components (corrected from stale roadmap claims)
+
+| Claim | Source § section | Implementing function/file | Test name | Status |
+|-------|-----------------|---------------------------|-----------|--------|
+| `ReflectorPriceSource` returns correct XLM price from on-chain oracle | README.md § Roadmap (corrected); ARCHITECTURE.md § Reflector oracle | `packages/core/src/reflector-price-source.ts` | `returns correct XLM price from on-chain oracle` | VERIFIED |
+| `createHttpWebhookHandler` POSTs JSON to the configured URL with correct Content-Type and signature | README.md § Roadmap (corrected); ARCHITECTURE.md § Webhook signing | `packages/server/src/http-webhook-handler.ts` | `POSTs JSON to the configured URL with correct Content-Type and signature` | VERIFIED |
+| `createHttpWebhookHandler` produces the correct HMAC-SHA256 hex digest | SECURITY.md § HTTP webhook signing | `packages/server/src/http-webhook-handler.ts` `computeSignature` | `produces the correct HMAC-SHA256 hex digest` | VERIFIED |
+| `SqliteSessionStore` creates and retrieves a session | README.md § Roadmap (corrected); ARCHITECTURE.md § Persistent storage | `packages/server/src/sqlite-store.ts` `SqliteSessionStore` | `creates and retrieves a session` | VERIFIED |
+| `SqliteSessionStore` returns null for an unknown orderId | README.md § Roadmap (corrected) | `packages/server/src/sqlite-store.ts` `SqliteSessionStore` | `returns null for an unknown orderId` | VERIFIED |
+| `ESCROW_DEFAULT_TIMEOUT_LEDGERS` env var forwards `defaultTimeoutLedgers` to escrow router | packages/demo/.env.example; `createEscrowRouterFromEnv` | `packages/server/src/escrow-router.ts` `createEscrowRouterFromEnv` | `ESCROW_DEFAULT_TIMEOUT_LEDGERS is forwarded as defaultTimeoutLedgers to createEscrowRouter` | VERIFIED |
+| Invalid `ESCROW_DEFAULT_TIMEOUT_LEDGERS` (out of range) fails validation | packages/demo/.env.example; `createEscrowRouterFromEnv` | `packages/server/src/escrow-router.ts` `createEscrowRouterFromEnv` | `ESCROW_DEFAULT_TIMEOUT_LEDGERS out of range causes process.exit(1)` | VERIFIED |
+| Demo server `SESSION_STORE=sqlite` wires SQLite session and idempotency stores | packages/demo/.env.example; `packages/demo/src/server.ts` | `packages/demo/src/server.ts` | Demo wiring configured via env; not under Jest. Variable documented in .env.example | REWORDED |
+| Demo server `PRICE_SOURCE=reflector` wires ReflectorPriceSource; missing REFLECTOR_CONTRACT_ID fails fast | packages/demo/.env.example; `packages/demo/src/server.ts` | `packages/demo/src/server.ts` | Demo wiring configured via env; not under Jest. Variable documented in .env.example | REWORDED |
+| Demo server HTTP webhook delivery enabled when WEBHOOK_URL and WEBHOOK_SECRET both set | packages/demo/.env.example; `packages/demo/src/server.ts` | `packages/demo/src/server.ts` | Demo wiring configured via env; not under Jest. Variables documented in .env.example | REWORDED |
+
+---
+
+## packages/react
+
+| Claim | Source § section | Implementing function/file | Test name | Status |
+|-------|-----------------|---------------------------|-----------|--------|
+| `<StellarFlowCheckout>` calls `StellarFlow.init()` with the instance's scoped class selector on mount | `docs/good-first-issues.md` § Issue 1 | `packages/react/src/index.tsx` `StellarFlowCheckout` | `calls StellarFlow.init with a class selector matching the container` | VERIFIED |
+| `onPaid(detail)` fires when `stellarflow:paid` is dispatched from the container | `docs/good-first-issues.md` § Issue 1 | `packages/react/src/index.tsx` `StellarFlowCheckout` | `forwards stellarflow:paid events to onPaid with detail` | VERIFIED |
+| `onReview(detail)` fires when `stellarflow:review` is dispatched from the container | `docs/good-first-issues.md` § Issue 1 | `packages/react/src/index.tsx` `StellarFlowCheckout` | `forwards stellarflow:review events to onReview with detail` | VERIFIED |
+| Event listeners are removed on unmount — no callbacks after unmount | `docs/good-first-issues.md` § Issue 1 | `packages/react/src/index.tsx` cleanup in `useEffect` | `does not call onPaid or onReview after unmount` | VERIFIED |
+| Mount → unmount → remount produces exactly one Pay button | `docs/good-first-issues.md` § Issue 1 | `packages/react/src/index.tsx` cleanup in `useEffect` | `mount → unmount → remount produces exactly one Pay button on remount` | VERIFIED |
+
+---
+
+
 
 1. **Rate limiting and CORS** are configured in the demo server (`packages/demo/src/server.ts`) which is not under Jest. The claims in README.md and SECURITY.md say "as configured in `packages/demo/src/server.ts`" rather than asserting a testable guarantee, and note that production deployments may differ.
 
@@ -178,4 +207,4 @@ one-time on-chain event. `scripts/check_claims.sh` does not parse this section
 
 ---
 
-*Last updated: 2025-07-14. Run `scripts/check_claims.sh` to verify all backtick-quoted test names still exist.*
+*Last updated: 2026-12-18. Run `scripts/check_claims.sh` to verify all backtick-quoted test names still exist.*

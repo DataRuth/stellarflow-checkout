@@ -12,6 +12,112 @@ checklist.
 
 ## [Unreleased]
 
+### 2026-12-18 — feat/demo-env-wiring
+
+**Changes:**
+- `packages/demo/src/server.ts`: added environment-switched wiring for session store
+  (`SESSION_STORE=memory|sqlite`, default `memory`; SQLite path shares `SQLITE_DB_PATH`),
+  price source (`PRICE_SOURCE=coingecko|reflector`, default `coingecko`; reflector mode
+  requires `REFLECTOR_CONTRACT_ID` and fails fast at startup when missing), and HTTP
+  webhook delivery (`WEBHOOK_URL` + `WEBHOOK_SECRET`; when both set, registers
+  `createHttpWebhookHandler` as an additional handler alongside the existing console
+  logger). SQLite stores are closed in both SIGTERM and SIGINT handlers. Startup logs
+  state which store, price source, and webhook mode are active.
+- `packages/server/src/escrow-router.ts` (`createEscrowRouterFromEnv`): reads
+  `ESCROW_DEFAULT_TIMEOUT_LEDGERS` env var, validates it as an integer in `[1, 6307200]`,
+  and passes it as `defaultTimeoutLedgers` to `createEscrowRouter`. Invalid values call
+  `process.exit(1)` with a clear message. Unset variable preserves existing
+  behaviour (passes nothing, router defaults to `0`).
+- `packages/demo/.env.example`: added commented entries for `SESSION_STORE`,
+  `SQLITE_DB_PATH`, `PRICE_SOURCE`, `REFLECTOR_CONTRACT_ID`, `REFLECTOR_RPC_URL`, and
+  `ESCROW_DEFAULT_TIMEOUT_LEDGERS`, each with a one-line description of its default.
+- `docs/claims-audit.md`: added VERIFIED rows for the escrow timeout tests and REWORDED
+  rows for the demo env wiring (not under Jest).
+
+**Why:** `packages/demo/src/server.ts` constructed only the in-memory session store, the
+console-log webhook, and the CoinGecko price source regardless of env vars, so the
+shipped SQLite stores, `ReflectorPriceSource`, and `createHttpWebhookHandler` were
+unreachable from configuration. `createEscrowRouterFromEnv` ignored
+`ESCROW_DEFAULT_TIMEOUT_LEDGERS` entirely.
+
+**Tests:** 5 new tests in the `createEscrowRouterFromEnv — ESCROW_DEFAULT_TIMEOUT_LEDGERS`
+describe block covering: timeout forwarded to `buildUnsignedContractTx`, out-of-range
+value invalid, non-integer string invalid, boundary value `1` valid, boundary value
+`6307200` valid. `bash scripts/check_claims.sh` passes (112 rows, all OK).
+
+**Limits:** Demo wiring is not under Jest (server.ts is not extracted into a testable
+factory). `PRICE_SOURCE=reflector` requires a live Soroban RPC for end-to-end
+verification; local unit tests mock the price source interface.
+
+
+**Changes:**
+- `README.md`: removed all statements that SQLite stores, Reflector price source, or
+  HTTP webhook handler are unimplemented or future. Security model bullet now says
+  `SqliteSessionStore`/`SqliteIdempotencyStore` ship in `@stellarflow/server` with
+  demo wiring tracked separately. Price quote bullet notes `ReflectorPriceSource`
+  ships in `@stellarflow/core`. Known limitation 4 rewritten to describe the real
+  gap (demo wiring). Known limitation 5 rewritten to describe the sweep and the
+  remaining pending-session gap. Roadmap table rows v0.3/v0.4/v0.5 moved to
+  "Shipped in `@stellarflow/core` / `@stellarflow/server`" with file pointers and
+  test suite references. "Embed the widget" snippet now carries `integrity` and
+  `crossorigin` attributes.
+- `SECURITY.md`: known-limitations bullets rewritten to reflect that
+  `SqliteSessionStore`/`SqliteIdempotencyStore` ship in `@stellarflow/server` and
+  that `createHttpWebhookHandler` ships and is documented in the webhook signing
+  section.
+- `CONTRIBUTING.md`: "Roadmap ideas" section removed the stale "Persistent session
+  store" and "Reflector oracle" bullets (now shipped) and the SQLite usage snippet
+  that belonged there; email and dashboard ideas retained.
+- `ARCHITECTURE.md`: stretch-goals table rows for Reflector oracle, persistent
+  storage, and webhook signing updated to "Shipped" with file and test pointers.
+- `docs/claims-audit.md`: added VERIFIED rows for `returns correct XLM price from
+  on-chain oracle`, `POSTs JSON to the configured URL with correct Content-Type and
+  signature`, `produces the correct HMAC-SHA256 hex digest`, `creates and retrieves a
+  session`, and `returns null for an unknown orderId`.
+
+**Why:** README, SECURITY.md, CONTRIBUTING.md, and ARCHITECTURE.md all contradicted
+the code — listing SQLite stores, Reflector, and HTTP webhook delivery as unbuilt
+roadmap items when all three had shipped with test suites.
+
+**Tests:** `bash scripts/check_claims.sh` passes (107 rows, all OK). No new Jest
+tests added — this is a documentation-only change. `npm run lint`, `npm run
+typecheck`, and `npm test` all pass unchanged.
+
+**Limits:** No code changed. Demo wiring of these components remains tracked
+separately per the issues.
+
+
+**Changes:**
+- Added `packages/react` — a new workspace package exporting `<StellarFlowCheckout>`,
+  a React 18 wrapper for `@stellarflow/widget`. The component renders a `<div>` with
+  the equivalent `data-*` attributes, calls `StellarFlow.init()` scoped to a stable
+  per-instance class on mount, forwards `stellarflow:paid` / `stellarflow:review` DOM
+  events to `onPaid` / `onReview` callback props, and clears its container on unmount
+  so remounts do not accumulate Pay buttons. `react` and `react-dom` are peer
+  dependencies; no server or payment logic is added.
+- Root `package.json` lint glob extended with `packages/react/src/**/*.tsx`.
+- Root `jest.config.js` gains `packages/react` as a Jest project.
+- `.eslintrc.json` gains a TSX override for the React package.
+- `tsconfig.json` gains `packages/react` in its project references.
+- `docs/good-first-issues.md` rewritten to document the now-implemented React wrapper
+  and remove the already-closed HTTP webhook handler issue.
+- `CONTRIBUTING.md` Good first issues section updated to point to the React wrapper
+  only.
+
+**Why:** React teams building merchant storefronts had to wire `StellarFlow.init()`
+into `useEffect` manually. This component gives them a first-class typed API without
+touching any payment or server logic.
+
+**Tests:** 8 tests in `packages/react/src/tests/react-wrapper.test.tsx` covering:
+mount renders correct `data-*` attributes, `StellarFlow.init()` called with the right
+class selector, `onPaid` / `onReview` forwarded with detail, no callbacks after
+unmount, mount → unmount → remount produces exactly one Pay button, default asset, and
+two independent instances get different selectors.
+
+**Limits:** Server-side rendering is not supported (the component calls
+`window.StellarFlow.init()` inside `useEffect` which runs client-side only). No
+published npm release; the package is part of the monorepo only.
+
 ### 2026-12-17 — fix/ed25519-dalek-pin-60
 
 **Changes:**

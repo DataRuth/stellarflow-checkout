@@ -173,11 +173,13 @@ Truthfully, from the code (see [SECURITY.md](SECURITY.md) for the full design):
   Escrow: funds are held on-chain by the contract; the server only builds
   unsigned XDR and submits wallet-signed XDR (`packages/server/src/escrow-session.ts`,
   `packages/server/src/checkout-router.ts`).
-- **In-memory session store.** The default `InMemorySessionStore`
+- **In-memory session store (demo default).** The default `InMemorySessionStore`
   (`packages/server/src/session-manager.ts`) loses all session state on
   restart. On-chain escrow funds stay safe — the contract holds them — but the
-  server forgets the sessions; reconcile with `GET /api/escrow/:orderId`. A
-  persistent store is a roadmap item, not implemented.
+  server forgets the sessions; reconcile with `GET /api/escrow/:orderId`.
+  `SqliteSessionStore` and `SqliteIdempotencyStore` ship in `@stellarflow/server`
+  (`packages/server/src/sqlite-store.ts`); wiring them into the demo server is
+  tracked separately.
 - **One token per escrow session, pinned by the server.** Each escrow session
   fixes one SAC token at creation and the server rejects a deposit whose token
   differs (`escrow-router.ts` XDR validation, arg[3]). The contract itself has
@@ -204,11 +206,12 @@ Truthfully, from the code (see [SECURITY.md](SECURITY.md) for the full design):
 - **Release/refund write endpoints.** `POST /api/escrow/:id/release[/submit]`
   require a Bearer `RELEASE_API_KEY`, compared with `crypto.timingSafeEqual`;
   production returns 503 if the key is unset (`escrow-router.ts`, SECURITY.md).
-- **Price quotes depend on CoinGecko.** The default `CoinGeckoPriceSource`
+- **Price quotes depend on CoinGecko by default.** The default `CoinGeckoPriceSource`
   fetches XLM/USDC prices from the CoinGecko free API with a 3-minute TTL
   (`DEFAULT_QUOTE_TTL_MS` in `packages/core/src/price-quote.ts`). This is an
-  external dependency; swapping in a different `PriceSource` (e.g. an on-chain
-  oracle) is a roadmap item.
+  external dependency. `ReflectorPriceSource` ships in `@stellarflow/core`
+  (`packages/core/src/reflector-price-source.ts`) as an alternative on-chain oracle;
+  wiring it into the demo server is tracked separately.
 - **Unaudited.** Neither the server nor the escrow contract has been
   professionally audited. Testnet is the default; mainnet is opt-in with a
   startup warning. Use at your own risk.
@@ -388,7 +391,9 @@ the generated QR code.
 ## Embed the widget
 
 ```html
-<script src="stellarflow-widget.js"></script>
+<script src="stellarflow-widget.js"
+  integrity="sha384-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+  crossorigin="anonymous"></script>
 <div
   data-stellarflow
   data-api-url="https://yourstore.com"
@@ -817,12 +822,15 @@ cd packages/server && npm test
 3. **No automated refunds.** Stellar has no native transaction reversal. See
    [ARCHITECTURE.md](ARCHITECTURE.md) for the manual refund process.
 
-4. **In-memory session storage.** The default store loses sessions on restart.
-   A SQLite/Postgres `SessionStore` implementation is a documented stretch goal.
+4. **In-memory session storage (demo default).** `SqliteSessionStore` and
+   `SqliteIdempotencyStore` are implemented in `packages/server/src/sqlite-store.ts`.
+   The remaining gap is wiring them into the demo server, which is tracked separately.
 
-5. **No time-based session expiry sweep.** Sessions stuck in `submitting` past
-   `expiresAt` need a manual query to resolve. A background sweep is a documented
-   stretch goal.
+5. **No time-based session expiry sweep for pending sessions.** A `setInterval` sweep
+   in the demo server already transitions `submitting` sessions past `expiresAt` to
+   `expired`, and the `GET /api/checkout/:id` endpoint transitions `submitting`
+   sessions on read. The remaining gap is expiring sessions still in `pending` status,
+   which is tracked separately.
 
 6. **Soroban escrow: live testnet run completed 2026-11-23.** The server
    validates every XDR argument and verifies the on-chain record after confirmation.
@@ -859,9 +867,9 @@ cd packages/server && npm test
 | v0.2 | Soroban escrow checkout (built, unit-tested, and live testnet run completed 2026-11-23; see [docs/testnet-proof.md](docs/testnet-proof.md)) |
 | v0.2 (future) | Escrow: partial releases/refunds (all-or-nothing in current version) |
 | v0.2 (future) | Escrow: third-party arbitration (no arbiter role in current version) |
-| v0.3 | Reflector on-chain price oracle (`ReflectorPriceSource` via `PriceSource` interface) |
-| v0.4 | Persistent session store (SQLite implementation of `SessionStore`) |
-| v0.5 | HTTP webhook delivery with HMAC signing (`createHttpWebhookHandler`) |
+| Shipped in `@stellarflow/core` | Reflector on-chain price oracle (`ReflectorPriceSource` via `PriceSource` interface; `packages/core/src/reflector-price-source.ts`, tested in `packages/core/src/__tests__/reflector-price-source.test.ts`); demo wiring tracked separately |
+| Shipped in `@stellarflow/server` | Persistent session and idempotency stores (`SqliteSessionStore`, `SqliteIdempotencyStore`; `packages/server/src/sqlite-store.ts`, tested in `packages/server/src/__tests__/sqlite-store.test.ts`); demo wiring tracked separately |
+| Shipped in `@stellarflow/server` | HTTP webhook delivery with HMAC signing (`createHttpWebhookHandler`; `packages/server/src/http-webhook-handler.ts`, tested in `packages/server/src/__tests__/http-webhook-handler.test.ts`); demo wiring tracked separately |
 | v1.0 | Shopify / WooCommerce plugins |
 
 ---

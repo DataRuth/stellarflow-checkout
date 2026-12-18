@@ -174,9 +174,14 @@ app.post('/webhook', express.raw({ type: 'application/json' }), (req, res) => {
 
 ## Known limitations (v1)
 
-- The session store and idempotency store are in-memory. **A server restart loses all session state.** Do not use the demo server for production without implementing a persistent store.
-- Webhook delivery is fire-and-forget with no retry. Failed webhook handlers are logged but not retried.
-- `createHttpWebhookHandler()` is available from `@stellarflow/server` for HTTP webhook delivery with HMAC-SHA256 signing (see below). Webhook delivery is fire-and-forget with no retry. Failed webhook handlers are logged but not retried.
+- **Session and idempotency stores.** `SqliteSessionStore` and `SqliteIdempotencyStore`
+  ship in `@stellarflow/server` (`packages/server/src/sqlite-store.ts`). The demo server
+  still uses the in-memory stores by default; wiring the SQLite stores into the demo is
+  tracked separately. Do not use the in-memory stores for production.
+- **HTTP webhook delivery.** `createHttpWebhookHandler()` ships in `@stellarflow/server`
+  (`packages/server/src/http-webhook-handler.ts`) and is documented in this file's
+  webhook signing section above. Delivery is fire-and-forget with no retry; failed
+  handlers are logged but not retried.
 
 ### Release API key (`RELEASE_API_KEY`)
 

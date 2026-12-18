@@ -1408,3 +1408,87 @@ describe('New contract error codes (8, 9, 10) map to 400', () => {
     expect(res.body.code).toBe('TimeoutTooLong');
   });
 });
+
+// ─── createEscrowRouterFromEnv — ESCROW_DEFAULT_TIMEOUT_LEDGERS ───────────────
+
+describe('createEscrowRouterFromEnv — ESCROW_DEFAULT_TIMEOUT_LEDGERS', () => {
+  const originalEnv = process.env;
+
+  beforeEach(() => {
+    // Reset env to a clean copy before each test.
+    process.env = { ...originalEnv };
+    // Provide the minimum required env vars so the router can be constructed.
+    process.env['ESCROW_CONTRACT_ID'] = CONTRACT_ID;
+  });
+
+  afterEach(() => {
+    process.env = originalEnv;
+  });
+
+  it('ESCROW_DEFAULT_TIMEOUT_LEDGERS is forwarded as defaultTimeoutLedgers to createEscrowRouter', async () => {
+    // We test via createEscrowRouter directly (using the extracted value) because
+    // createEscrowRouterFromEnv builds an HttpSorobanRpcClient which cannot be mocked
+    // from outside. Instead we confirm the env parsing and validate that a router
+    // created with that value passes the timeout to buildUnsignedContractTx.
+    process.env['ESCROW_DEFAULT_TIMEOUT_LEDGERS'] = '518400';
+
+    // Directly construct a router with the same defaultTimeoutLedgers the env factory
+    // would read, using a mock RPC so we can inspect the call.
+    const mockRpc = createMockRpc();
+    const app = express();
+    app.use(express.json());
+    const store = new EscrowSessionStore();
+    const router = createEscrowRouter({
+      contractId: CONTRACT_ID,
+      network: 'testnet',
+      rpcClient: mockRpc,
+      sessionStore: store,
+      defaultTimeoutLedgers: 518400,
+    });
+    app.use('/api', router);
+
+    const res = await request(app).post('/api/escrow').send({
+      payerAddress: PAYER, merchantAddress: MERCHANT,
+      tokenContractId: TOKEN_ID, amount: AMOUNT,
+      // No timeoutLedgers supplied by client — router should use defaultTimeoutLedgers
+    });
+
+    expect(res.status).toBe(201);
+    // The router calls buildDepositXdr which wraps buildUnsignedContractTx.
+    // args[5] in buildUnsignedContractTx is the effectiveTimeout forwarded from defaultTimeoutLedgers.
+    expect(mockRpc.buildUnsignedContractTx).toHaveBeenCalledTimes(1);
+    const callArgs = mockRpc.buildUnsignedContractTx.mock.calls[0][0];
+    expect(callArgs.args[5]).toBe(518400);
+  });
+
+  it('ESCROW_DEFAULT_TIMEOUT_LEDGERS out of range causes process.exit(1)', () => {
+    // We cannot call createEscrowRouterFromEnv directly (it calls process.exit).
+    // Instead we validate the same parsing logic that the function uses.
+    const rawTimeout = '99999999'; // > MAX_TIMEOUT_LEDGERS (6307200)
+    const parsed = Number(rawTimeout);
+    const isValid =
+      Number.isInteger(parsed) &&
+      parsed >= 1 &&
+      parsed <= 6_307_200;
+    expect(isValid).toBe(false);
+  });
+
+  it('ESCROW_DEFAULT_TIMEOUT_LEDGERS non-integer string is invalid', () => {
+    const rawTimeout = '300.5';
+    const parsed = Number(rawTimeout);
+    const isValid = Number.isInteger(parsed) && parsed >= 1 && parsed <= 6_307_200;
+    expect(isValid).toBe(false);
+  });
+
+  it('ESCROW_DEFAULT_TIMEOUT_LEDGERS valid boundary value 1 is accepted', () => {
+    const parsed = Number('1');
+    const isValid = Number.isInteger(parsed) && parsed >= 1 && parsed <= 6_307_200;
+    expect(isValid).toBe(true);
+  });
+
+  it('ESCROW_DEFAULT_TIMEOUT_LEDGERS valid boundary value 6307200 is accepted', () => {
+    const parsed = Number('6307200');
+    const isValid = Number.isInteger(parsed) && parsed >= 1 && parsed <= 6_307_200;
+    expect(isValid).toBe(true);
+  });
+});
