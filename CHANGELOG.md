@@ -12,6 +12,64 @@ checklist.
 
 ## [Unreleased]
 
+### 2026-12-18 — feat/usdc-market-quotes
+
+**Changes:**
+- `packages/core/src/price-quote.ts`: `QuoteServiceOptions` gained `usdcMode`
+  (`'pegged' | 'market'`, default `'pegged'`) and `usdcMaxPegDrift` (default
+  `DEFAULT_USDC_MAX_PEG_DRIFT` = $0.02). Pegged mode short-circuits USDC at exactly
+  $1.00 without touching the price source or the cache — byte-for-byte the previous
+  observable behaviour. Market mode fetches the USDC price from the configured
+  `PriceSource` under the same TTL cache rule as XLM and quotes from it; when the
+  fetched price deviates from $1.00 by more than `usdcMaxPegDrift` in either
+  direction, `quote()` throws the new typed `PegDriftError` (carries
+  `observedPrice` and `maxDrift`), so `POST /api/checkout` fails through its
+  existing 500 path and the widget shows its error modal instead of quoting an
+  amount the payment validator would then demand exactly.
+- `packages/core/src/price-quote.ts`: `CoinGeckoPriceSource.getUsdPrice` no longer
+  short-circuits USDC — the adapter already maps the `usd-coin` id, so market mode
+  now fetches and parses the real market price through the existing code path.
+  Nothing else in the adapter changed.
+- `packages/core/src/reflector-price-source.ts`: kept the USDC stablecoin
+  short-circuit (no redundant RPC call) and documented in the file header that the
+  depeg guard runs in `QuoteService`, so both shipped sources get identical
+  protection.
+- `packages/demo/src/server.ts`: reads `QUOTE_USDC_MODE` (validated as
+  `pegged|market`, fail-fast exit on anything else) and
+  `QUOTE_USDC_MAX_PEG_DRIFT` (positive number, default 0.02) and passes both into
+  the `QuoteService`; market mode logs the active drift threshold at startup and
+  `/health` reports the active USDC quote mode.
+- `packages/demo/.env.example`: documented both variables with their defaults and
+  the failure semantics of market mode.
+- `packages/core/src/__tests__/price-quote.test.ts`: mock source now records
+  per-asset call counts; new coverage for pegged default (never calls
+  `getUsdPrice('USDC')`), market-mode quoting from the source price, within-
+  tolerance quoting, `PegDriftError` with the observed price beyond the threshold,
+  configurable threshold (tight throws / loose quotes), USDC TTL caching, and a
+  stubbed-fetch CoinGecko test asserting the `usd-coin` request and parsed price
+  plus the no-price payload rejection. The removed test asserted the old
+  short-circuit, which market mode necessarily replaces.
+- `README.md`: known-limitation entry 2 rewritten from "pause the widget manually"
+  to the opt-in guard and its threshold.
+- `docs/claims-audit.md`: VERIFIED rows naming the new tests plus a REWORDED row for
+  the demo env wiring (not under Jest).
+
+**Why:** both `PriceSource` implementations short-circuited USDC at exactly $1.00
+and never asked the market, so during a depeg the server quoted a `cryptoAmount`
+that no longer matched the fiat amount — and the payment validator then expected
+that wrong amount exactly — with the only documented mitigation being to pause the
+widget by hand.
+
+**Tests:** `npm run lint`, `npm run typecheck`, and `npm test` pass (22 suites,
+472 tests — the core price-quote file alone runs 19 tests). No network is used:
+market-mode coverage runs against an injected fake `PriceSource`, and the CoinGecko
+adapter is exercised through a stubbed global fetch asserting the `usd-coin` request.
+`bash scripts/check_claims.sh` passes.
+
+**Limits:** the default stays pegged — switching it is explicitly out of scope — and
+neither XLM quoting nor server-side session pausing/circuit-breaking changed. Market
+mode adds one price-source call per USDC quote inside the existing TTL cache window.
+
 ### 2026-12-18 — feat/demo-env-wiring
 
 **Changes:**
