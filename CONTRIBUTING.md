@@ -47,17 +47,15 @@ npm test
 
 ## Good first issues
 
-Two issues are open for contribution right now. Full details (acceptance criteria,
+One issue is open for contribution right now. Full details (acceptance criteria,
 files to touch) are in [docs/good-first-issues.md](docs/good-first-issues.md).
 
-- **React wrapper** (`complexity: trivial`) — thin React component wrapping the
-  vanilla widget; no payment logic required.
-- **HTTP webhook delivery with HMAC signing** (`complexity: medium`) — implement
-  `createHttpWebhookHandler()` in `packages/server` so merchants who run a separate
-  backend can receive events over HTTP with an `X-StellarFlow-Signature` header.
+- **React wrapper** (`complexity: medium`) — the `<StellarFlowCheckout>` component is
+  already implemented in `packages/react`; see
+  [docs/good-first-issues.md](docs/good-first-issues.md) for the full implementation
+  notes and remaining extension opportunities.
 
-Pick one up by opening a GitHub issue linked to the relevant entry in
-`docs/good-first-issues.md`, then follow the workflow above.
+Pick it up by opening a GitHub issue, then follow the workflow above.
 
 ## Roadmap ideas (not open for contribution yet)
 

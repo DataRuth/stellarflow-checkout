@@ -12,6 +12,39 @@ checklist.
 
 ## [Unreleased]
 
+### 2026-12-18 — feat/react-wrapper
+
+**Changes:**
+- Added `packages/react` — a new workspace package exporting `<StellarFlowCheckout>`,
+  a React 18 wrapper for `@stellarflow/widget`. The component renders a `<div>` with
+  the equivalent `data-*` attributes, calls `StellarFlow.init()` scoped to a stable
+  per-instance class on mount, forwards `stellarflow:paid` / `stellarflow:review` DOM
+  events to `onPaid` / `onReview` callback props, and clears its container on unmount
+  so remounts do not accumulate Pay buttons. `react` and `react-dom` are peer
+  dependencies; no server or payment logic is added.
+- Root `package.json` lint glob extended with `packages/react/src/**/*.tsx`.
+- Root `jest.config.js` gains `packages/react` as a Jest project.
+- `.eslintrc.json` gains a TSX override for the React package.
+- `tsconfig.json` gains `packages/react` in its project references.
+- `docs/good-first-issues.md` rewritten to document the now-implemented React wrapper
+  and remove the already-closed HTTP webhook handler issue.
+- `CONTRIBUTING.md` Good first issues section updated to point to the React wrapper
+  only.
+
+**Why:** React teams building merchant storefronts had to wire `StellarFlow.init()`
+into `useEffect` manually. This component gives them a first-class typed API without
+touching any payment or server logic.
+
+**Tests:** 8 tests in `packages/react/src/tests/react-wrapper.test.tsx` covering:
+mount renders correct `data-*` attributes, `StellarFlow.init()` called with the right
+class selector, `onPaid` / `onReview` forwarded with detail, no callbacks after
+unmount, mount → unmount → remount produces exactly one Pay button, default asset, and
+two independent instances get different selectors.
+
+**Limits:** Server-side rendering is not supported (the component calls
+`window.StellarFlow.init()` inside `useEffect` which runs client-side only). No
+published npm release; the package is part of the monorepo only.
+
 ### 2026-12-17 — fix/ed25519-dalek-pin-60
 
 **Changes:**
