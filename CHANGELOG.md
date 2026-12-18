@@ -12,93 +12,62 @@ checklist.
 
 ## [Unreleased]
 
-### 2026-12-18 — feat/stellar-toml-well-known
+### 2026-12-18 — feat/checkout-session-token
 
 **Changes:**
-- `packages/demo/src/server.ts`: added `GET /.well-known/stellar.toml`. The route builds
-  a minimal TOML document at request time from the resolved network: a
-  `NETWORK_PASSPHRASE` line equal to `NETWORK_PASSPHRASES[network]` from
-  `@stellarflow/core`, a `VERSION` string, and a `[DOCUMENTATION]` section with
-  `ORG_NAME = "StellarFlow Demo"` and `ORG_URL` derived from the configured
-  `ORIGIN_DOMAIN` (falling back to `http://localhost:<PORT>` when unset). Response
-  content type is `text/plain; charset=utf-8`. The route lives in the shared Express
-  app, so it is served identically by `npm run dev` and the built server.
-- `packages/demo/src/server.ts`: `ORIGIN_DOMAIN` no longer defaults to
-  `localhost:${PORT}` — it is unset unless explicitly configured, so the SEP-0007
-  `origin_domain` URI parameter is only emitted when a real host is provided.
-- `packages/demo/src/server.ts`: added a startup warning when `ORIGIN_DOMAIN` is set
-  to a localhost/127.x value while `STELLAR_NETWORK=mainnet`, explaining that the
-  wallet-side stellar.toml lookup can never succeed for such a host.
-- `packages/demo/.env.example`: `ORIGIN_DOMAIN` is now a commented-out entry
-  documenting the new semantics — setting it requires an HTTPS-reachable host whose
-  well-known file (served automatically by this demo) backs the emitted parameter.
-- `packages/core/src/__tests__/sep0007.test.ts`: added
-  `omits origin_domain when the option is absent` and
-  `includes origin_domain when the option is provided` to the `sessionToSep0007Uri`
-  suite, pinning the omission behaviour that the router now relies on.
-- `README.md`: the embed/integration section gained the two-sentence note on when to
-  set `ORIGIN_DOMAIN` and on the demo serving the well-known file.
-- `docs/claims-audit.md`: SEP-0007 origin-domain omission/inclusion rows are VERIFIED
-  (named core tests); the well-known route and the mainnet localhost-origin warning
-  are REWORDED rows recording the manual curl/log verification below.
+- `packages/core/src/types.ts`: `CheckoutSession` gained an optional `sessionToken`
+  field (32 random bytes, hex) — optional because stores and rows written before this
+  change have none, and such sessions always answer status polls with the reduced
+  payload. The field is never used on-chain: orderIds remain the small sequential
+  `MEMO_ID` integers the memo scheme requires.
+- `packages/server/src/session-manager.ts`: `createSession` now mints the per-session
+  token with `crypto.randomBytes(32).toString('hex')` and stores it on the session, so
+  every `SessionStore` implementation persists it via the existing create path.
+- `packages/server/src/sqlite-store.ts`: the sessions schema gained a `session_token`
+  column; the constructor runs a `PRAGMA table_info` check and adds the column with
+  `ALTER TABLE sessions ADD COLUMN session_token TEXT` when a pre-existing database
+  lacks it, so legacy rows keep loading (tokenless) and new rows round-trip the token.
+- `packages/server/src/checkout-router.ts`: the `POST /api/checkout` 201 response now
+  includes `sessionToken`. `GET /api/checkout/:orderId` returns the full payload
+  (orderId, status, label, expiresAt, asset, amount) only when the request carries an
+  `X-StellarFlow-Session-Token` header matching the stored token via the timing-safe
+  helper; tokenless or wrong-token requests get HTTP 200 with
+  `{ orderId, status, expiresAt }` only. `POST /tx` and `POST /submit` are unchanged.
+- `packages/server/src/auth.ts` (new): shared `timingSafeEqualStrings` helper.
+  `escrow-router.ts`'s `requireReleaseAuth` now calls it instead of its local
+  buffer-pad copy, so both guards share one implementation of the same comparison.
+- `packages/server/src/index.ts`: exports the auth helper publicly.
+- Tests: creation coverage asserts the 64-hex token; status-endpoint coverage asserts
+  the reduced payload for tokenless and wrong-token polls (absent `label`/`asset`/
+  `amount` keys) and the full field set for a matching header; session-manager tests
+  assert distinct per-session tokens and store persistence; SQLite tests round-trip the
+  token, return tokenless legacy rows, and exercise the in-place `ALTER TABLE`
+  migration against a real pre-token schema file.
+- `SECURITY.md`: input-validation section documents the reduced unauthenticated status
+  payload, the `X-StellarFlow-Session-Token` header, and the shared timing-safe helper.
+- `README.md`: `POST /api/checkout` shows `sessionToken` in the response example and
+  `GET /api/checkout/:orderId` documents both response variants.
+- `docs/claims-audit.md`: VERIFIED rows for the new tests (creation token, header
+  match, tokenless/wrong-token reduced payload, SQLite round-trip and legacy-column
+  migration) plus a shared timing-safe-comparison row.
 
-**Why:** every classic checkout URI carried `origin_domain` populated from a default of
-`localhost:3000`. SEP-0007 requires wallets that see the parameter to fetch
-`https://<origin_domain>/.well-known/stellar.toml` and validate the network passphrase
-before executing the payment, and the demo served no such route anywhere — so any
-wallet honouring the parameter failed its lookup, and a localhost value could never
-validate at all.
+**Why:** classic checkout orderIds are sequential `BigInt`s starting at 1 (they are
+the payment `MEMO_ID`), so anyone who could reach the API could walk
+`/api/checkout/1`, `/api/checkout/2`, … and read each order's label, asset, and
+amount and watch statuses flip. The escrow flow solved this class of problem with
+unguessable 32-byte orderIds; the classic flow had neither an equivalent capability
+nor any authentication on the status endpoint.
 
 **Tests:** `npm run lint`, `npm run typecheck`, and `npm test` pass (22 suites,
-466 tests, including the two new SEP-0007 cases). Rust contract suite unchanged and
-green: `cargo test --locked` → 40 passed, 0 failed (37 pre-existing + the three new
-terminal-transition tests landed on `feat/escrow-terminal-tests`).
-`bash scripts/check_claims.sh` passes. Manual verification of the served route
-(commands and outputs, run against `npx ts-node src/server.ts` in `packages/demo`):
+473 tests — includes the new checkout-router, session-manager, and sqlite-store
+cases). `bash scripts/check_claims.sh` passes (117 rows, all OK). The widget needed no change: it
+renders label and amounts from the creation response and only reads `status` from
+the polling endpoint, which the reduced payload keeps supplying.
 
-```
-# testnet config (STELLAR_NETWORK=testnet, PORT=3210)
-$ curl -s -D - http://localhost:3210/.well-known/stellar.toml
-HTTP/1.1 200 OK
-Content-Type: text/plain; charset=utf-8
-Content-Length: 156
-
-NETWORK_PASSPHRASE = "Test SDF Network ; September 2015"
-VERSION = "0.2.0"
-
-[DOCUMENTATION]
-ORG_NAME = "StellarFlow Demo"
-ORG_URL = "http://localhost:3210"
-
-# mainnet config (STELLAR_NETWORK=mainnet, PORT=3211)
-$ curl -s http://localhost:3211/.well-known/stellar.toml | grep NETWORK_PASSPHRASE
-NETWORK_PASSPHRASE = "Public Global Stellar Network ; September 2015"
-
-# diff against the core constants (packages/core/src/types.ts NETWORK_PASSPHRASES)
-#   testnet: 'Test SDF Network ; September 2015'          — matches the served line
-#   mainnet: 'Public Global Stellar Network ; September 2015' — matches the served line
-
-# URI parameter behaviour
-$ curl -s -X POST http://localhost:3210/api/checkout -H 'content-type: application/json' \
-    -d '{"fiatAmount":1,"assetCode":"USDC"}'   # ORIGIN_DOMAIN unset
-→ sep0007Uri ends with ...&network_passphrase=Test%20SDF%20Network%20%3B%20September%202015   (no origin_domain)
-$ curl -s -X POST http://localhost:3213/api/checkout ...   # ORIGIN_DOMAIN=checkout.yourstore.com
-→ sep0007Uri ends with ...&origin_domain=checkout.yourstore.com
-$ curl -s http://localhost:3213/.well-known/stellar.toml | grep ORG_URL
-ORG_URL = "https://checkout.yourstore.com"
-
-# startup warning (STELLAR_NETWORK=mainnet, ORIGIN_DOMAIN=localhost:3000)
-$ grep 'ORIGIN_DOMAIN is set' /tmp/demo-warn.log
-⚠  ORIGIN_DOMAIN is set to a localhost address while STELLAR_NETWORK=mainnet. SEP-0007 wallets
-   validate origin_domain by fetching https://<origin-domain>/.well-known/stellar.toml, which a
-   localhost value can never satisfy. Set ORIGIN_DOMAIN to your public HTTPS host or unset it to
-   omit the parameter entirely.
-```
-
-**Limits:** no automated browser-wallet verification is possible from this repo; the
-well-known route is asserted only by the curl runs recorded above. A TODO pointer to
-the demo test-factory issue is left in `packages/demo/src/server.ts` so the route gets
-a Jest assertion once the demo app wiring is extracted into a testable factory.
+**Limits:** `/tx` and `/submit` are deliberately not token-guarded (they cannot leak
+order contents and already reject non-pending sessions), and the escrow status
+endpoint is untouched (its orderIds are already unguessable). Tokens are stored
+alongside sessions, so a store dump exposes them together with the order rows.
 
 ### 2026-12-18 — feat/demo-env-wiring
 

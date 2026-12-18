@@ -59,7 +59,6 @@
  */
 
 import { Router, type Request, type Response } from 'express';
-import { timingSafeEqual } from 'crypto';
 import { TransactionBuilder, StrKey, scValToNative } from '@stellar/stellar-sdk';
 import { NETWORK_PASSPHRASES } from '@stellarflow/core';
 import type { StellarNetwork } from '@stellarflow/core';
@@ -74,6 +73,7 @@ import {
   type EscrowCheckoutSession,
   type SorobanRpcClient,
 } from './escrow-session';
+import { timingSafeEqualStrings } from './auth';
 
 // ─── In-memory session store ──────────────────────────────────────────────────
 
@@ -196,16 +196,10 @@ export function createEscrowRouter(opts: EscrowRouterOptions): Router {
     const auth = req.headers['authorization'];
     const provided = auth?.startsWith('Bearer ') ? auth.slice(7) : '';
 
-    // Use timing-safe comparison to prevent timing-oracle attacks.
-    // Pad/truncate both sides to equal length so timingSafeEqual does not throw.
-    const keyBuf = Buffer.from(releaseApiKey, 'utf8');
-    const providedBuf = Buffer.alloc(keyBuf.length);
-    Buffer.from(provided, 'utf8').copy(providedBuf);
-
-    const lengthMatch = Buffer.from(provided, 'utf8').length === keyBuf.length;
-    const valueMatch = timingSafeEqual(keyBuf, providedBuf);
-
-    if (!lengthMatch || !valueMatch) {
+    // Timing-safe comparison via the shared auth helper — the same guard the
+    // classic checkout session token uses. Length mismatches are rejected
+    // before the constant-time compare without leaking length or prefix.
+    if (!timingSafeEqualStrings(releaseApiKey, provided)) {
       res.status(401).json({ error: 'Unauthorized' });
       return true;
     }
