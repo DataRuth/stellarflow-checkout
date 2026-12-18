@@ -125,6 +125,9 @@ The test-name column uses backticks for every name that `scripts/check_claims.sh
 | `deposit` accepts timeout_ledgers == MAX_TIMEOUT_LEDGERS (boundary) | contracts/escrow/README.md § Constants | `contracts/escrow/src/lib.rs` `deposit` | `test_deposit_timeout_at_max_accepted` | VERIFIED |
 | `deposit` timeout=0 uses DEFAULT_TIMEOUT_LEDGERS | contracts/escrow/README.md § Constants | `contracts/escrow/src/lib.rs` `deposit` | `test_default_timeout_applied` | VERIFIED |
 | `release` requires merchant auth | contracts/escrow/README.md § Functions table | `contracts/escrow/src/lib.rs` `release` | `test_release_requires_merchant_auth_structural` | VERIFIED |
+| `refund` on a Released escrow fails with AlreadyReleased (3) and moves no funds | contracts/escrow/README.md § Functions table | `contracts/escrow/src/lib.rs` `refund` | `test_refund_after_release_fails` | VERIFIED |
+| A second `refund` fails with AlreadyRefunded (4) and moves no funds | contracts/escrow/README.md § Functions table | `contracts/escrow/src/lib.rs` `refund` | `test_double_refund_fails` | VERIFIED |
+| `get_escrow` still returns payer, merchant, token, amount, `deposited_at`, and `timeout_ledgers` after Released/Refunded transitions | contracts/escrow/README.md § Functions table / § EscrowRecord | `contracts/escrow/src/lib.rs` `get_escrow` | `test_get_escrow_after_release_and_refund` | VERIFIED |
 | `refund` by payer only after timeout | contracts/escrow/README.md § Functions table | `contracts/escrow/src/lib.rs` `refund` | `test_payer_refund_before_timeout_fails` | VERIFIED |
 | `deposit` emits `Deposited` event | contracts/escrow/README.md § Events table | `contracts/escrow/src/lib.rs` `deposit` | `test_deposit_emits_deposited_event` | VERIFIED |
 | `release` emits `Released` event | contracts/escrow/README.md § Events table | `contracts/escrow/src/lib.rs` `release` | `test_release_emits_released_event` | VERIFIED |
