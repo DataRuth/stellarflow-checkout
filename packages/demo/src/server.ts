@@ -12,6 +12,12 @@
  *   8. Widget polls GET /api/checkout/:orderId and shows success
  *
  * Testnet by default. See .env.example to opt into mainnet.
+ *
+ * Environment-switched wiring (see .env.example for all options):
+ *   SESSION_STORE=memory|sqlite         — default: memory
+ *   PRICE_SOURCE=coingecko|reflector    — default: coingecko
+ *   WEBHOOK_URL + WEBHOOK_SECRET        — when both set, adds HTTP delivery alongside console log
+ *   ESCROW_DEFAULT_TIMEOUT_LEDGERS      — forwarded to escrow router (see escrow-router.ts)
  */
 
 import 'dotenv/config';
@@ -24,15 +30,20 @@ import {
   HorizonPaymentListener,
   FileCursorStore,
   CoinGeckoPriceSource,
+  ReflectorPriceSource,
   QuoteService,
   type StellarNetwork,
+  type PriceSource,
 } from '@stellarflow/core';
 import {
   InMemorySessionStore,
+  SqliteSessionStore,
+  SqliteIdempotencyStore,
   SessionManager,
   PaymentProcessor,
   createCheckoutRouter,
   createEscrowRouterFromEnv,
+  createHttpWebhookHandler,
 } from '@stellarflow/server';
 
 // ─── Config ───────────────────────────────────────────────────────────────────
@@ -72,22 +83,82 @@ if (NETWORK === 'mainnet') {
   console.warn('⚠️  MAINNET MODE — real funds will be transferred!');
 }
 
+// ─── Session store selection (SESSION_STORE=memory|sqlite) ────────────────────
+
+const SESSION_STORE_MODE = process.env.SESSION_STORE ?? 'memory';
+const SQLITE_DB_PATH = process.env.SQLITE_DB_PATH ?? './stellarflow-sessions.db';
+
+let sessionStore: InMemorySessionStore | SqliteSessionStore;
+let sqliteIdempotencyStore: SqliteIdempotencyStore | undefined;
+
+if (SESSION_STORE_MODE === 'sqlite') {
+  sessionStore = new SqliteSessionStore(SQLITE_DB_PATH);
+  sqliteIdempotencyStore = new SqliteIdempotencyStore(SQLITE_DB_PATH);
+  console.log(`[store] Session store: SQLite (${SQLITE_DB_PATH})`);
+  console.log('[store] Idempotency store: SQLite (shared db)');
+} else {
+  sessionStore = new InMemorySessionStore();
+  console.log('[store] Session store: in-memory (default)');
+}
+
+// ─── Price source selection (PRICE_SOURCE=coingecko|reflector) ────────────────
+
+const PRICE_SOURCE_MODE = process.env.PRICE_SOURCE ?? 'coingecko';
+
+let priceSource: PriceSource;
+
+if (PRICE_SOURCE_MODE === 'reflector') {
+  const reflectorContractId = process.env.REFLECTOR_CONTRACT_ID;
+  if (!reflectorContractId) {
+    console.error(
+      'ERROR: PRICE_SOURCE=reflector requires REFLECTOR_CONTRACT_ID to be set.\n' +
+      '  Set the Reflector oracle contract address in your .env file.',
+    );
+    process.exit(1);
+  }
+  const reflectorRpcUrl = process.env.REFLECTOR_RPC_URL ?? process.env.SOROBAN_RPC_URL ?? (
+    NETWORK === 'mainnet'
+      ? 'https://soroban.stellar.org'
+      : 'https://soroban-testnet.stellar.org'
+  );
+  priceSource = new ReflectorPriceSource({
+    contractId: reflectorContractId,
+    rpcUrl: reflectorRpcUrl,
+    network: NETWORK,
+  });
+  console.log(`[price] Price source: Reflector (contract: ${reflectorContractId})`);
+} else {
+  priceSource = new CoinGeckoPriceSource();
+  console.log('[price] Price source: CoinGecko (default)');
+}
+
 // ─── Dependency wiring ────────────────────────────────────────────────────────
 
-const sessionStore = new InMemorySessionStore();
 const sessionManager = new SessionManager(sessionStore);
 
-// Webhook handler: in the demo we just log. Replace with HTTP POST to
-// your storefront's order management endpoint in production.
+// Console webhook handler: always active (logs all events).
 sessionManager.onWebhook((event) => {
   console.log(`[webhook] ${event.type}:`, JSON.stringify(event, (_, v) =>
     typeof v === 'bigint' ? v.toString() : v
   ));
 });
 
-const priceSource = new CoinGeckoPriceSource();
+// HTTP webhook handler: active when WEBHOOK_URL and WEBHOOK_SECRET are both set.
+const WEBHOOK_URL = process.env.WEBHOOK_URL;
+const WEBHOOK_SECRET = process.env.WEBHOOK_SECRET;
+
+if (WEBHOOK_URL && WEBHOOK_SECRET) {
+  sessionManager.onWebhook(createHttpWebhookHandler({ url: WEBHOOK_URL, secret: WEBHOOK_SECRET }));
+  console.log(`[webhook] HTTP delivery enabled → ${WEBHOOK_URL}`);
+} else {
+  console.log('[webhook] HTTP delivery disabled (WEBHOOK_URL and WEBHOOK_SECRET not set)');
+}
+
 const quoteService = new QuoteService(priceSource, { quoteTtlMs: QUOTE_TTL_MS });
-const paymentProcessor = new PaymentProcessor(sessionManager);
+const paymentProcessor = new PaymentProcessor(
+  sessionManager,
+  sqliteIdempotencyStore ? { idempotencyStore: sqliteIdempotencyStore } : {},
+);
 
 // ─── Horizon listener ─────────────────────────────────────────────────────────
 
@@ -199,6 +270,8 @@ app.get('/health', (_req, res) => {
     network: NETWORK,
     merchant: MERCHANT_ADDRESS,
     quoteTtlMs: QUOTE_TTL_MS,
+    sessionStore: SESSION_STORE_MODE,
+    priceSource: PRICE_SOURCE_MODE,
   });
 });
 
@@ -245,15 +318,23 @@ const server = app.listen(PORT, () => {
   `.trim());
 });
 
-// Graceful shutdown
+// Graceful shutdown — close any open stores alongside the sweep interval.
 process.on('SIGTERM', () => {
   clearInterval(sweepInterval);
   listener.stop();
+  if (SESSION_STORE_MODE === 'sqlite') {
+    (sessionStore as SqliteSessionStore).close();
+    sqliteIdempotencyStore?.close();
+  }
   server.close(() => process.exit(0));
 });
 process.on('SIGINT', () => {
   clearInterval(sweepInterval);
   listener.stop();
+  if (SESSION_STORE_MODE === 'sqlite') {
+    (sessionStore as SqliteSessionStore).close();
+    sqliteIdempotencyStore?.close();
+  }
   server.close(() => process.exit(0));
 });
 

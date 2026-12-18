@@ -12,7 +12,43 @@ checklist.
 
 ## [Unreleased]
 
-### 2026-12-18 — docs/stale-claims-audit
+### 2026-12-18 — feat/demo-env-wiring
+
+**Changes:**
+- `packages/demo/src/server.ts`: added environment-switched wiring for session store
+  (`SESSION_STORE=memory|sqlite`, default `memory`; SQLite path shares `SQLITE_DB_PATH`),
+  price source (`PRICE_SOURCE=coingecko|reflector`, default `coingecko`; reflector mode
+  requires `REFLECTOR_CONTRACT_ID` and fails fast at startup when missing), and HTTP
+  webhook delivery (`WEBHOOK_URL` + `WEBHOOK_SECRET`; when both set, registers
+  `createHttpWebhookHandler` as an additional handler alongside the existing console
+  logger). SQLite stores are closed in both SIGTERM and SIGINT handlers. Startup logs
+  state which store, price source, and webhook mode are active.
+- `packages/server/src/escrow-router.ts` (`createEscrowRouterFromEnv`): reads
+  `ESCROW_DEFAULT_TIMEOUT_LEDGERS` env var, validates it as an integer in `[1, 6307200]`,
+  and passes it as `defaultTimeoutLedgers` to `createEscrowRouter`. Invalid values call
+  `process.exit(1)` with a clear message. Unset variable preserves existing
+  behaviour (passes nothing, router defaults to `0`).
+- `packages/demo/.env.example`: added commented entries for `SESSION_STORE`,
+  `SQLITE_DB_PATH`, `PRICE_SOURCE`, `REFLECTOR_CONTRACT_ID`, `REFLECTOR_RPC_URL`, and
+  `ESCROW_DEFAULT_TIMEOUT_LEDGERS`, each with a one-line description of its default.
+- `docs/claims-audit.md`: added VERIFIED rows for the escrow timeout tests and REWORDED
+  rows for the demo env wiring (not under Jest).
+
+**Why:** `packages/demo/src/server.ts` constructed only the in-memory session store, the
+console-log webhook, and the CoinGecko price source regardless of env vars, so the
+shipped SQLite stores, `ReflectorPriceSource`, and `createHttpWebhookHandler` were
+unreachable from configuration. `createEscrowRouterFromEnv` ignored
+`ESCROW_DEFAULT_TIMEOUT_LEDGERS` entirely.
+
+**Tests:** 5 new tests in the `createEscrowRouterFromEnv — ESCROW_DEFAULT_TIMEOUT_LEDGERS`
+describe block covering: timeout forwarded to `buildUnsignedContractTx`, out-of-range
+value invalid, non-integer string invalid, boundary value `1` valid, boundary value
+`6307200` valid. `bash scripts/check_claims.sh` passes (112 rows, all OK).
+
+**Limits:** Demo wiring is not under Jest (server.ts is not extracted into a testable
+factory). `PRICE_SOURCE=reflector` requires a live Soroban RPC for end-to-end
+verification; local unit tests mock the price source interface.
+
 
 **Changes:**
 - `README.md`: removed all statements that SQLite stores, Reflector price source, or

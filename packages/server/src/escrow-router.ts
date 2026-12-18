@@ -1068,11 +1068,28 @@ export function createEscrowRouterFromEnv(network: StellarNetwork, releaseApiKey
     );
   }
 
+  // Parse and validate ESCROW_DEFAULT_TIMEOUT_LEDGERS.
+  // Valid range: integer in [1, 6307200]. Unset → 0 (use contract default).
+  let defaultTimeoutLedgers: number | undefined;
+  const rawTimeout = process.env['ESCROW_DEFAULT_TIMEOUT_LEDGERS'];
+  if (rawTimeout !== undefined) {
+    const parsed = Number(rawTimeout);
+    if (!Number.isInteger(parsed) || parsed < MIN_TIMEOUT_LEDGERS || parsed > MAX_TIMEOUT_LEDGERS) {
+      console.error(
+        `[escrow] ESCROW_DEFAULT_TIMEOUT_LEDGERS="${rawTimeout}" is invalid. ` +
+        `Must be an integer in [${MIN_TIMEOUT_LEDGERS}, ${MAX_TIMEOUT_LEDGERS}]. Exiting.`,
+      );
+      process.exit(1);
+    }
+    defaultTimeoutLedgers = parsed;
+  }
+
   return createEscrowRouter({
     contractId,
     network,
     releaseApiKey,
     rpcClient: contractId ? new HttpSorobanRpcClient(rpcUrl, network) : undefined,
+    ...(defaultTimeoutLedgers !== undefined ? { defaultTimeoutLedgers } : {}),
   });
 }
 
