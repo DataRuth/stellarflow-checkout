@@ -12,7 +12,44 @@ checklist.
 
 ## [Unreleased]
 
-### 2026-12-18 — feat/react-wrapper
+### 2026-12-18 — docs/stale-claims-audit
+
+**Changes:**
+- `README.md`: removed all statements that SQLite stores, Reflector price source, or
+  HTTP webhook handler are unimplemented or future. Security model bullet now says
+  `SqliteSessionStore`/`SqliteIdempotencyStore` ship in `@stellarflow/server` with
+  demo wiring tracked separately. Price quote bullet notes `ReflectorPriceSource`
+  ships in `@stellarflow/core`. Known limitation 4 rewritten to describe the real
+  gap (demo wiring). Known limitation 5 rewritten to describe the sweep and the
+  remaining pending-session gap. Roadmap table rows v0.3/v0.4/v0.5 moved to
+  "Shipped in `@stellarflow/core` / `@stellarflow/server`" with file pointers and
+  test suite references. "Embed the widget" snippet now carries `integrity` and
+  `crossorigin` attributes.
+- `SECURITY.md`: known-limitations bullets rewritten to reflect that
+  `SqliteSessionStore`/`SqliteIdempotencyStore` ship in `@stellarflow/server` and
+  that `createHttpWebhookHandler` ships and is documented in the webhook signing
+  section.
+- `CONTRIBUTING.md`: "Roadmap ideas" section removed the stale "Persistent session
+  store" and "Reflector oracle" bullets (now shipped) and the SQLite usage snippet
+  that belonged there; email and dashboard ideas retained.
+- `ARCHITECTURE.md`: stretch-goals table rows for Reflector oracle, persistent
+  storage, and webhook signing updated to "Shipped" with file and test pointers.
+- `docs/claims-audit.md`: added VERIFIED rows for `returns correct XLM price from
+  on-chain oracle`, `POSTs JSON to the configured URL with correct Content-Type and
+  signature`, `produces the correct HMAC-SHA256 hex digest`, `creates and retrieves a
+  session`, and `returns null for an unknown orderId`.
+
+**Why:** README, SECURITY.md, CONTRIBUTING.md, and ARCHITECTURE.md all contradicted
+the code — listing SQLite stores, Reflector, and HTTP webhook delivery as unbuilt
+roadmap items when all three had shipped with test suites.
+
+**Tests:** `bash scripts/check_claims.sh` passes (107 rows, all OK). No new Jest
+tests added — this is a documentation-only change. `npm run lint`, `npm run
+typecheck`, and `npm test` all pass unchanged.
+
+**Limits:** No code changed. Demo wiring of these components remains tracked
+separately per the issues.
+
 
 **Changes:**
 - Added `packages/react` — a new workspace package exporting `<StellarFlowCheckout>`,

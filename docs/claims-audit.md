@@ -104,7 +104,7 @@ The test-name column uses backticks for every name that `scripts/check_claims.sh
 | All API endpoints validate input types and reject invalid values with 400 responses. | SECURITY.md § Input validation | `checkout-router.ts` `POST /api/checkout` fiatAmount guard | `POST /checkout returns 400 for fiatAmount: Infinity` | VERIFIED |
 | All API endpoints validate input types and reject invalid values with 400 responses (NaN). | SECURITY.md § Input validation | `checkout-router.ts` `POST /api/checkout` fiatAmount guard | `POST /checkout returns 400 for fiatAmount: NaN` | VERIFIED |
 | Rate limiting applied to /api routes | SECURITY.md § Rate limiting | `packages/demo/src/server.ts` | Configured in demo server; not under Jest | REWORDED |
-| Session store in-memory; server restart loses state but on-chain funds safe | SECURITY.md § Session store persistence | `escrow-router.ts` `EscrowSessionStore` | `404 when session not found` | VERIFIED |
+| Session store in-memory (demo default); server restart loses state but on-chain funds safe | SECURITY.md § Session store persistence | `escrow-router.ts` `EscrowSessionStore` | `404 when session not found` | VERIFIED |
 
 ---
 
@@ -148,6 +148,18 @@ The test-name column uses backticks for every name that `scripts/check_claims.sh
 |-------|-----------------|---------------------------|-----------|--------|
 | `PriceSource` interface is swappable | README.md § Roadmap / docs/good-first-issues.md | `packages/core/src/price-quote.ts` `PriceSource` | `returns 500 when the price source fails` | VERIFIED |
 | `SessionStore` interface is swappable | docs/good-first-issues.md | `packages/server/src/session-manager.ts` `SessionStore` | `creates and retrieves a session` | VERIFIED |
+
+---
+
+## Shipped components (corrected from stale roadmap claims)
+
+| Claim | Source § section | Implementing function/file | Test name | Status |
+|-------|-----------------|---------------------------|-----------|--------|
+| `ReflectorPriceSource` returns correct XLM price from on-chain oracle | README.md § Roadmap (corrected); ARCHITECTURE.md § Reflector oracle | `packages/core/src/reflector-price-source.ts` | `returns correct XLM price from on-chain oracle` | VERIFIED |
+| `createHttpWebhookHandler` POSTs JSON to the configured URL with correct Content-Type and signature | README.md § Roadmap (corrected); ARCHITECTURE.md § Webhook signing | `packages/server/src/http-webhook-handler.ts` | `POSTs JSON to the configured URL with correct Content-Type and signature` | VERIFIED |
+| `createHttpWebhookHandler` produces the correct HMAC-SHA256 hex digest | SECURITY.md § HTTP webhook signing | `packages/server/src/http-webhook-handler.ts` `computeSignature` | `produces the correct HMAC-SHA256 hex digest` | VERIFIED |
+| `SqliteSessionStore` creates and retrieves a session | README.md § Roadmap (corrected); ARCHITECTURE.md § Persistent storage | `packages/server/src/sqlite-store.ts` `SqliteSessionStore` | `creates and retrieves a session` | VERIFIED |
+| `SqliteSessionStore` returns null for an unknown orderId | README.md § Roadmap (corrected) | `packages/server/src/sqlite-store.ts` `SqliteSessionStore` | `returns null for an unknown orderId` | VERIFIED |
 
 ---
 

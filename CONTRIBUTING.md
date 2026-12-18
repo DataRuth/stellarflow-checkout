@@ -62,28 +62,6 @@ Pick it up by opening a GitHub issue, then follow the workflow above.
 These are tracked ideas for future versions. They are not currently filed as open
 issues and are not ready for community contributions — check back for updates.
 
-- Persistent session store — SQLite or Postgres `SessionStore` / `IdempotencyStore`
-- Reflector on-chain price oracle (`PriceSource` interface using Reflector Soroban oracle)
-
-### SQLite persistent stores
-
-`SqliteSessionStore` and `SqliteIdempotencyStore` are implemented in
-`packages/server/src/sqlite-store.ts` using `better-sqlite3`.
-
-```typescript
-import { SqliteSessionStore, SqliteIdempotencyStore } from '@stellarflow/server';
-
-// Use ':memory:' for tests (no files created)
-const sessions    = new SqliteSessionStore('./data/sessions.db');
-const idempotency = new SqliteIdempotencyStore('./data/sessions.db');
-
-// Pass them to SessionManager and matchPayment instead of the in-memory defaults
-const manager = new SessionManager(sessions);
-```
-
-Both classes implement the same interfaces (`SessionStore`, `IdempotencyStore`) as the
-in-memory variants, so swapping them in requires no changes to `SessionManager` or
-`matchPayment`. Call `.close()` on graceful shutdown.
 - Email review notifications — alternative to webhooks for solo merchants
 - Merchant review dashboard — simple HTML page listing flagged payments
 - WooCommerce plugin
