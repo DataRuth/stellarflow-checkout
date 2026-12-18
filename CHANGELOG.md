@@ -12,63 +12,62 @@ checklist.
 
 ## [Unreleased]
 
-### 2026-12-18 — feat/usdc-market-quotes
+### 2026-12-18 — feat/checkout-session-token
 
 **Changes:**
-- `packages/core/src/price-quote.ts`: `QuoteServiceOptions` gained `usdcMode`
-  (`'pegged' | 'market'`, default `'pegged'`) and `usdcMaxPegDrift` (default
-  `DEFAULT_USDC_MAX_PEG_DRIFT` = $0.02). Pegged mode short-circuits USDC at exactly
-  $1.00 without touching the price source or the cache — byte-for-byte the previous
-  observable behaviour. Market mode fetches the USDC price from the configured
-  `PriceSource` under the same TTL cache rule as XLM and quotes from it; when the
-  fetched price deviates from $1.00 by more than `usdcMaxPegDrift` in either
-  direction, `quote()` throws the new typed `PegDriftError` (carries
-  `observedPrice` and `maxDrift`), so `POST /api/checkout` fails through its
-  existing 500 path and the widget shows its error modal instead of quoting an
-  amount the payment validator would then demand exactly.
-- `packages/core/src/price-quote.ts`: `CoinGeckoPriceSource.getUsdPrice` no longer
-  short-circuits USDC — the adapter already maps the `usd-coin` id, so market mode
-  now fetches and parses the real market price through the existing code path.
-  Nothing else in the adapter changed.
-- `packages/core/src/reflector-price-source.ts`: kept the USDC stablecoin
-  short-circuit (no redundant RPC call) and documented in the file header that the
-  depeg guard runs in `QuoteService`, so both shipped sources get identical
-  protection.
-- `packages/demo/src/server.ts`: reads `QUOTE_USDC_MODE` (validated as
-  `pegged|market`, fail-fast exit on anything else) and
-  `QUOTE_USDC_MAX_PEG_DRIFT` (positive number, default 0.02) and passes both into
-  the `QuoteService`; market mode logs the active drift threshold at startup and
-  `/health` reports the active USDC quote mode.
-- `packages/demo/.env.example`: documented both variables with their defaults and
-  the failure semantics of market mode.
-- `packages/core/src/__tests__/price-quote.test.ts`: mock source now records
-  per-asset call counts; new coverage for pegged default (never calls
-  `getUsdPrice('USDC')`), market-mode quoting from the source price, within-
-  tolerance quoting, `PegDriftError` with the observed price beyond the threshold,
-  configurable threshold (tight throws / loose quotes), USDC TTL caching, and a
-  stubbed-fetch CoinGecko test asserting the `usd-coin` request and parsed price
-  plus the no-price payload rejection. The removed test asserted the old
-  short-circuit, which market mode necessarily replaces.
-- `README.md`: known-limitation entry 2 rewritten from "pause the widget manually"
-  to the opt-in guard and its threshold.
-- `docs/claims-audit.md`: VERIFIED rows naming the new tests plus a REWORDED row for
-  the demo env wiring (not under Jest).
+- `packages/core/src/types.ts`: `CheckoutSession` gained an optional `sessionToken`
+  field (32 random bytes, hex) — optional because stores and rows written before this
+  change have none, and such sessions always answer status polls with the reduced
+  payload. The field is never used on-chain: orderIds remain the small sequential
+  `MEMO_ID` integers the memo scheme requires.
+- `packages/server/src/session-manager.ts`: `createSession` now mints the per-session
+  token with `crypto.randomBytes(32).toString('hex')` and stores it on the session, so
+  every `SessionStore` implementation persists it via the existing create path.
+- `packages/server/src/sqlite-store.ts`: the sessions schema gained a `session_token`
+  column; the constructor runs a `PRAGMA table_info` check and adds the column with
+  `ALTER TABLE sessions ADD COLUMN session_token TEXT` when a pre-existing database
+  lacks it, so legacy rows keep loading (tokenless) and new rows round-trip the token.
+- `packages/server/src/checkout-router.ts`: the `POST /api/checkout` 201 response now
+  includes `sessionToken`. `GET /api/checkout/:orderId` returns the full payload
+  (orderId, status, label, expiresAt, asset, amount) only when the request carries an
+  `X-StellarFlow-Session-Token` header matching the stored token via the timing-safe
+  helper; tokenless or wrong-token requests get HTTP 200 with
+  `{ orderId, status, expiresAt }` only. `POST /tx` and `POST /submit` are unchanged.
+- `packages/server/src/auth.ts` (new): shared `timingSafeEqualStrings` helper.
+  `escrow-router.ts`'s `requireReleaseAuth` now calls it instead of its local
+  buffer-pad copy, so both guards share one implementation of the same comparison.
+- `packages/server/src/index.ts`: exports the auth helper publicly.
+- Tests: creation coverage asserts the 64-hex token; status-endpoint coverage asserts
+  the reduced payload for tokenless and wrong-token polls (absent `label`/`asset`/
+  `amount` keys) and the full field set for a matching header; session-manager tests
+  assert distinct per-session tokens and store persistence; SQLite tests round-trip the
+  token, return tokenless legacy rows, and exercise the in-place `ALTER TABLE`
+  migration against a real pre-token schema file.
+- `SECURITY.md`: input-validation section documents the reduced unauthenticated status
+  payload, the `X-StellarFlow-Session-Token` header, and the shared timing-safe helper.
+- `README.md`: `POST /api/checkout` shows `sessionToken` in the response example and
+  `GET /api/checkout/:orderId` documents both response variants.
+- `docs/claims-audit.md`: VERIFIED rows for the new tests (creation token, header
+  match, tokenless/wrong-token reduced payload, SQLite round-trip and legacy-column
+  migration) plus a shared timing-safe-comparison row.
 
-**Why:** both `PriceSource` implementations short-circuited USDC at exactly $1.00
-and never asked the market, so during a depeg the server quoted a `cryptoAmount`
-that no longer matched the fiat amount — and the payment validator then expected
-that wrong amount exactly — with the only documented mitigation being to pause the
-widget by hand.
+**Why:** classic checkout orderIds are sequential `BigInt`s starting at 1 (they are
+the payment `MEMO_ID`), so anyone who could reach the API could walk
+`/api/checkout/1`, `/api/checkout/2`, … and read each order's label, asset, and
+amount and watch statuses flip. The escrow flow solved this class of problem with
+unguessable 32-byte orderIds; the classic flow had neither an equivalent capability
+nor any authentication on the status endpoint.
 
 **Tests:** `npm run lint`, `npm run typecheck`, and `npm test` pass (22 suites,
-472 tests — the core price-quote file alone runs 19 tests). No network is used:
-market-mode coverage runs against an injected fake `PriceSource`, and the CoinGecko
-adapter is exercised through a stubbed global fetch asserting the `usd-coin` request.
-`bash scripts/check_claims.sh` passes.
+473 tests — includes the new checkout-router, session-manager, and sqlite-store
+cases). `bash scripts/check_claims.sh` passes (117 rows, all OK). The widget needed no change: it
+renders label and amounts from the creation response and only reads `status` from
+the polling endpoint, which the reduced payload keeps supplying.
 
-**Limits:** the default stays pegged — switching it is explicitly out of scope — and
-neither XLM quoting nor server-side session pausing/circuit-breaking changed. Market
-mode adds one price-source call per USDC quote inside the existing TTL cache window.
+**Limits:** `/tx` and `/submit` are deliberately not token-guarded (they cannot leak
+order contents and already reject non-pending sessions), and the escrow status
+endpoint is untouched (its orderIds are already unguessable). Tokens are stored
+alongside sessions, so a store dump exposes them together with the order rows.
 
 ### 2026-12-18 — feat/demo-env-wiring
 

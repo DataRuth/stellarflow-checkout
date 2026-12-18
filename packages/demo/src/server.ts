@@ -32,6 +32,7 @@ import {
   CoinGeckoPriceSource,
   ReflectorPriceSource,
   QuoteService,
+  NETWORK_PASSPHRASES,
   type StellarNetwork,
   type PriceSource,
 } from '@stellarflow/core';
@@ -61,7 +62,15 @@ if (!MERCHANT_ADDRESS_RAW || MERCHANT_ADDRESS_RAW.startsWith(PLACEHOLDER_PREFIX)
 }
 const MERCHANT_ADDRESS = MERCHANT_ADDRESS_RAW;
 const PORT = parseInt(process.env.PORT ?? '3000', 10);
-const ORIGIN_DOMAIN = process.env.ORIGIN_DOMAIN ?? `localhost:${PORT}`;
+// SEP-0007 origin_domain — unset by default.
+//
+// SEP-0007 requires a wallet that sees an origin_domain parameter to fetch
+// https://<origin_domain>/.well-known/stellar.toml and validate the network
+// passphrase recorded there before executing the payment. A localhost value
+// can never satisfy that lookup, so the parameter is only emitted when an
+// operator explicitly configures a real, HTTPS-reachable host here. The demo
+// serves the well-known file itself (see the route below) whenever this is set.
+const ORIGIN_DOMAIN = process.env.ORIGIN_DOMAIN;
 const QUOTE_TTL_MS = parseInt(process.env.QUOTE_TTL_MS ?? '180000', 10);
 
 // Opt-in market-checked USDC quoting (see QuoteServiceOptions.usdcMode).
@@ -105,6 +114,25 @@ if (NETWORK !== 'testnet' && NETWORK !== 'mainnet') {
 
 if (NETWORK === 'mainnet') {
   console.warn('⚠️  MAINNET MODE — real funds will be transferred!');
+}
+
+function isLocalOriginDomain(domain: string): boolean {
+  const host = domain.replace(/^https?:\/\//, '').split(':')[0].toLowerCase();
+  return host === 'localhost' || host === '127.0.0.1' || host.startsWith('127.');
+}
+
+// SEP-0007 origin_domain sanity check: a localhost origin can never be
+// resolved by a wallet's stellar.toml lookup, and on mainnet that means the
+// wallet will refuse (or worse, be asked to trust) a request that can never
+// validate. Warn loudly rather than silently emitting a broken parameter.
+if (ORIGIN_DOMAIN && NETWORK === 'mainnet' && isLocalOriginDomain(ORIGIN_DOMAIN)) {
+  console.warn(
+    '⚠️  ORIGIN_DOMAIN is set to a localhost address while STELLAR_NETWORK=mainnet. ' +
+    'SEP-0007 wallets validate origin_domain by fetching ' +
+    'https://<origin-domain>/.well-known/stellar.toml, which a localhost value can ' +
+    'never satisfy. Set ORIGIN_DOMAIN to your public HTTPS host or unset it to omit ' +
+    'the parameter entirely.',
+  );
 }
 
 // ─── Session store selection (SESSION_STORE=memory|sqlite) ────────────────────
@@ -290,6 +318,36 @@ app.use('/api', checkoutRouter);
 // If not configured, all /api/escrow routes return 503 with a clear message.
 const escrowRouter = createEscrowRouterFromEnv(NETWORK, SESSIONS_API_KEY);
 app.use('/api', escrowRouter);
+
+// ─── SEP-0007 well-known stellar.toml ─────────────────────────────────────────
+
+// SEP-0007 requires a wallet that receives an origin_domain parameter to fetch
+// /.well-known/stellar.toml at that domain and check the NETWORK_PASSPHRASE
+// recorded there before executing the payment. The demo emits origin_domain only
+// when ORIGIN_DOMAIN is configured, and this route makes the demo itself satisfy
+// the lookup for local/manual verification. Built at request time so switching
+// STELLAR_NETWORK is reflected without a restart-level constant.
+//
+// TODO(demo-test-factory): once the demo app wiring is extracted into a testable
+// factory (tracked in the demo test-factory issue), assert this route's status,
+// content type, and NETWORK_PASSPHRASE line there instead of relying on the
+// manual curl verification recorded in CHANGELOG.md.
+app.get('/.well-known/stellar.toml', (_req, res) => {
+  const orgUrl = ORIGIN_DOMAIN
+    ? (ORIGIN_DOMAIN.startsWith('http') ? ORIGIN_DOMAIN : `https://${ORIGIN_DOMAIN}`)
+    : `http://localhost:${PORT}`;
+  const toml = [
+    `NETWORK_PASSPHRASE = "${NETWORK_PASSPHRASES[NETWORK]}"`,
+    'VERSION = "0.2.0"',
+    '',
+    '[DOCUMENTATION]',
+    'ORG_NAME = "StellarFlow Demo"',
+    `ORG_URL = "${orgUrl}"`,
+    '',
+  ].join('\n');
+  res.type('text/plain; charset=utf-8');
+  res.send(toml);
+});
 
 // Health check
 app.get('/health', (_req, res) => {
